@@ -138,7 +138,7 @@ export async function ingestWebhookLead(
       lead.frontMaterial,
   );
   if (completeEnough) {
-    lead = await updateLeadFields(id, { currentStep: 10 });
+    lead = await updateLeadFields(id, { currentStep: 11 });
     lead = await rescoreLead(id);
   }
   if (lead.qualified) {

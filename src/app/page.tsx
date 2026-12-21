@@ -23,6 +23,7 @@ import {
   InfoIcon,
   WarningIcon,
   LayersIcon,
+  MailIcon,
   PersonIcon,
   PhoneIcon,
   PinIcon,
@@ -34,6 +35,8 @@ import {
 type Sheet = {
   status: string;
   name: string;
+  phone: string;
+  email: string;
   contact: string;
   furnitureType: string;
   location: string;
@@ -110,7 +113,8 @@ type IntakeState = {
 const SHEET_ROWS: Array<[keyof Sheet, string]> = [
   ["status", "Státusz"],
   ["name", "Név"],
-  ["contact", "Elérhetőség"],
+  ["phone", "Telefonszám"],
+  ["email", "E-mail cím"],
   ["furnitureType", "Bútor típusa"],
   ["location", "Helyszín"],
   ["projectSize", "Projekt mérete"],
@@ -124,7 +128,8 @@ const SUMMARY_ROWS = SHEET_ROWS.filter(([key]) => key !== "status");
 
 const SHEET_ICONS: Record<string, typeof PersonIcon> = {
   name: PersonIcon,
-  contact: PhoneIcon,
+  phone: PhoneIcon,
+  email: MailIcon,
   furnitureType: SofaIcon,
   location: PinIcon,
   projectSize: LayersIcon,
@@ -137,6 +142,8 @@ const SHEET_ICONS: Record<string, typeof PersonIcon> = {
 const EMPTY_SHEET: Sheet = {
   status: "Várakozás érdeklődőre",
   name: "\u2013",
+  phone: "\u2013",
+  email: "\u2013",
   contact: "\u2013",
   furnitureType: "\u2013",
   location: "\u2013",
@@ -327,8 +334,8 @@ export default function HomePage() {
   const sheet = flow?.sheet ?? state?.sheet ?? EMPTY_SHEET;
   const step = state?.lead.currentStep ?? 0;
   const question =
-    state?.currentQuestion ?? (step >= 1 && step <= 9 ? step : null);
-  const finished = step >= 10;
+    state?.currentQuestion ?? (step >= 1 && step <= 10 ? step : null);
+  const finished = step >= 11;
   const options = question ? SUGGESTED_OPTIONS[question] ?? [] : [];
   const complete = Boolean(state?.assessmentComplete || flow?.assessmentComplete);
   const totals = lines.length > 0 ? quoteTotals(lines) : flow?.totals;
@@ -343,10 +350,40 @@ export default function HomePage() {
         name: sheet.name,
         furnitureType: sheet.furnitureType,
         location: sheet.location,
+        phone: sheet.phone,
+        email: sheet.email,
         date: booking.date,
         time: booking.time,
       }
     : null;
+
+  async function downloadPdf() {
+    if (!state?.lead.id || !token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/intake/${state.lead.id}/quote-pdf`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Az árajánlat letöltése sikertelen.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      link.href = url;
+      link.download = match?.[1] ?? "NUBUT-arajanlat.pdf";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Az árajánlat letöltése sikertelen.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function downloadIcs() {
     if (!consultation) return;
@@ -360,8 +397,8 @@ export default function HomePage() {
     link.click();
     URL.revokeObjectURL(url);
   }
-  const stepNumber = finished ? 9 : Math.min(Math.max(question ?? 1, 1), 9);
-  const progress = Math.round((stepNumber / 9) * 100);
+  const stepNumber = finished ? 10 : Math.min(Math.max(question ?? 1, 1), 10);
+  const progress = Math.round((stepNumber / 10) * 100);
   const lastAssistantId = [...(state?.messages ?? [])].reverse().find((message) => message.role === "assistant")?.id;
 
   useEffect(() => {
@@ -518,7 +555,7 @@ export default function HomePage() {
       const data = (await response.json()) as IntakeState & { error?: string };
       if (!response.ok) throw new Error(data.error || "A feltöltés sikertelen.");
       setState(data);
-      if ((data.currentQuestion ?? data.lead.currentStep) === 7) {
+      if ((data.currentQuestion ?? data.lead.currentStep) === 8) {
         await send("Az alaprajzot feltöltöttem", true);
         return;
       }
@@ -648,7 +685,7 @@ export default function HomePage() {
                 <h2>NUBUT Asszisztens</h2>
                 <p>Visszahívási kérés feldolgozása</p>
               </div>
-              <span className="step-count">{stepNumber} / 9</span>
+              <span className="step-count">{stepNumber} / 10</span>
             </header>
             <div className="progress" aria-hidden="true">
               <i style={{ width: `${progress}%` }} />
@@ -715,7 +752,7 @@ export default function HomePage() {
               ) : null}
             </div>
             <form className="composer" onSubmit={onSubmit}>
-              {!finished && (question === 7 || (state?.uploads.length ?? 0) > 0) ? (
+              {!finished && (question === 8 || (state?.uploads.length ?? 0) > 0) ? (
                 <label className="upload-box">
                   Alaprajz, vázlat vagy fotó feltöltése. PDF, JPG, PNG vagy WEBP, legfeljebb 8 MB.
                   <input
@@ -783,7 +820,7 @@ export default function HomePage() {
       {phase !== 1 && !complete ? (
         <section className="panel gate">
           <h2>Az előminősítés még tart</h2>
-          <p>A következő lépéshez kérem, fejezze be a kilenc kérdést. Utána a Projekt adatlap átkerül a kalkulációhoz.</p>
+          <p>A következő lépéshez kérem, fejezze be a tíz kérdést. Utána a Projekt adatlap átkerül a kalkulációhoz.</p>
           <button className="btn" type="button" onClick={() => setPhase(1)}>
             Vissza az előminősítéshez
           </button>
@@ -806,7 +843,8 @@ export default function HomePage() {
               {(
                 [
                   ["name", "Név"],
-                  ["contact", "Elérhetőség"],
+                  ["phone", "Telefonszám"],
+                  ["email", "E-mail cím"],
                   ["location", "Helyszín"],
                   ["furnitureType", "Bútor típusa"],
                   ["projectSize", "Projekt mérete"],
@@ -1072,10 +1110,15 @@ export default function HomePage() {
               </h1>
               <p className="lead">{PHASE_COPY[4].lead}</p>
             </div>
-            <button className="btn" type="button" disabled={busy} onClick={() => void restart()}>
-              Új érdeklődés indítása
-              <ArrowIcon />
-            </button>
+            <div className="report-actions">
+              <button className="btn" type="button" disabled={busy} onClick={() => void downloadPdf()}>
+                Árajánlat letöltése (PDF)
+              </button>
+              <button className="btn secondary" type="button" disabled={busy} onClick={() => void restart()}>
+                Új érdeklődés indítása
+                <ArrowIcon />
+              </button>
+            </div>
           </div>
 
           <div className="overview-strip">
@@ -1116,7 +1159,8 @@ export default function HomePage() {
                 {(
                   [
                     ["name", "Név"],
-                    ["contact", "Elérhetőség"],
+                    ["phone", "Telefonszám"],
+                    ["email", "E-mail cím"],
                     ["location", "Helyszín"],
                     ["furnitureType", "Bútor típusa"],
                     ["projectSize", "Projekt mérete"],

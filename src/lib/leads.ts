@@ -450,7 +450,7 @@ export async function rescoreLead(leadId: string): Promise<LeadRecord> {
       ? "archived"
       : progressed
         ? lead.status
-        : lead.currentStep >= 9
+        : lead.currentStep >= 11
           ? result.qualified
             ? "qualified"
             : "qualifying"

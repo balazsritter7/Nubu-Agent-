@@ -32,7 +32,6 @@ import { assessmentComplete } from "./assessment";
 import { journeyPayload, markAssessmentComplete, readJourney } from "./journey";
 import {
   validateBudget,
-  validateContact,
   validateEmail,
   validateFront,
   validateFurniture,
@@ -95,7 +94,7 @@ export async function startConversation(input: {
   const opening =
     nextStep === 1
       ? GREETING
-      : `${GREETING_CONTINUE} ${nextStep <= 9 ? QUESTIONS[nextStep - 1].prompt : ""}`.trim();
+      : `${GREETING_CONTINUE} ${nextStep <= 10 ? QUESTIONS[nextStep - 1].prompt : ""}`.trim();
   const greeting = await phraseAssistantMessage({
     fallback: opening,
   });
@@ -112,15 +111,16 @@ export async function startConversation(input: {
 
 function firstOpenStep(lead: LeadRecord): number {
   if (!lead.contactName) return 1;
-  if (!lead.contactEmail && !lead.contactPhone) return 2;
-  if (!lead.furnitureType) return 3;
-  if (!lead.location) return 4;
-  if (!lead.projectSize) return 5;
-  if (!lead.schedule) return 6;
-  if (!lead.plansNote) return 7;
-  if (!lead.budgetRange) return 8;
-  if (!lead.frontMaterial) return 9;
-  return 10;
+  if (!lead.contactPhone) return 2;
+  if (!lead.contactEmail) return 3;
+  if (!lead.furnitureType) return 4;
+  if (!lead.location) return 5;
+  if (!lead.projectSize) return 6;
+  if (!lead.schedule) return 7;
+  if (!lead.plansNote) return 8;
+  if (!lead.budgetRange) return 9;
+  if (!lead.frontMaterial) return 10;
+  return 11;
 }
 
 export async function assertLeadAccess(leadId: string, token: string | null): Promise<boolean> {
@@ -132,7 +132,7 @@ export async function assertLeadAccess(leadId: string, token: string | null): Pr
 export async function answerQuestion(leadId: string, rawMessage: string): Promise<LeadRecord> {
   const lead = await getLead(leadId);
   if (!lead) throw new Error("A lead nem található.");
-  if (lead.currentStep >= 10) {
+  if (lead.currentStep >= 11) {
     await addMessage(
       leadId,
       "assistant",
@@ -158,16 +158,18 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
     return (await getLead(leadId))!;
   }
 
-  if (step < 9) {
-    const next = QUESTIONS[step];
+  const advanced = (await getLead(leadId))!;
+  const nextStep = firstOpenStep(advanced);
+  if (nextStep <= 10) {
+    const next = QUESTIONS[nextStep - 1];
     const prompt = await phraseAssistantMessage({
       fallback: next.prompt,
     });
     await addMessage(leadId, "assistant", prompt);
-    return updateLeadFields(leadId, { currentStep: step + 1, status: "qualifying" });
+    return updateLeadFields(leadId, { currentStep: nextStep, status: "qualifying" });
   }
 
-  await updateLeadFields(leadId, { currentStep: 10 });
+  await updateLeadFields(leadId, { currentStep: 11 });
   let scored = await rescoreLead(leadId);
   if (assessmentComplete(scored)) {
     scored = await markAssessmentComplete(leadId);
@@ -204,46 +206,53 @@ async function applyAnswer(
     return { ok: true };
   }
   if (step === 2) {
-    const contact = validateContact(message);
-    if (!contact) return { ok: false };
+    const phone = validatePhone(message);
+    if (!phone) return { ok: false };
+    const email = validateEmail(message);
     await updateLeadFields(lead.id, {
-      contactEmail: contact.email || lead.contactEmail,
-      contactPhone: contact.phone || lead.contactPhone,
+      contactPhone: phone,
+      contactEmail: email || lead.contactEmail,
     });
     return { ok: true };
   }
   if (step === 3) {
+    const email = validateEmail(message);
+    if (!email) return { ok: false };
+    await updateLeadFields(lead.id, { contactEmail: email });
+    return { ok: true };
+  }
+  if (step === 4) {
     const furniture = validateFurniture(message);
     if (!furniture) return { ok: false };
     await updateLeadFields(lead.id, { furnitureType: normalizeFurnitureType(furniture) });
     return { ok: true };
   }
-  if (step === 4) {
+  if (step === 5) {
     const location = validateLocation(message);
     if (!location) return { ok: false };
     await updateLeadFields(lead.id, { location });
     return { ok: true };
   }
-  if (step === 5) {
+  if (step === 6) {
     const size = validateSize(message);
     if (!size) return { ok: false };
     await updateLeadFields(lead.id, { projectSize: size });
     return { ok: true };
   }
-  if (step === 6) {
+  if (step === 7) {
     const schedule = validateSchedule(message);
     if (!schedule) return { ok: false };
     await updateLeadFields(lead.id, { schedule });
     return { ok: true };
   }
-  if (step === 7) {
+  if (step === 8) {
     const uploads = await countUploads(lead.id);
     const plans = validatePlans(message, uploads);
     if (!plans) return { ok: false };
     await updateLeadFields(lead.id, { plansNote: plans });
     return { ok: true };
   }
-  if (step === 8) {
+  if (step === 9) {
     const budgetRange = validateBudget(message);
     if (!budgetRange) return { ok: false };
     const budget = parseBudgetHuf(budgetRange);
@@ -254,7 +263,7 @@ async function applyAnswer(
     });
     return { ok: true };
   }
-  if (step === 9) {
+  if (step === 10) {
     const front = validateFront(message);
     if (!front) return { ok: false };
     await updateLeadFields(lead.id, { frontMaterial: front });
@@ -277,7 +286,7 @@ export async function conversationState(leadId: string) {
     sheet: sheetFromLead(lead, uploads.length, uploads),
     messages,
     uploads,
-    currentQuestion: lead.currentStep >= 1 && lead.currentStep <= 9 ? lead.currentStep : null,
+    currentQuestion: lead.currentStep >= 1 && lead.currentStep <= 10 ? lead.currentStep : null,
     assessmentComplete: assessmentComplete(lead),
     journey: flow?.journey ?? journey,
     flow,

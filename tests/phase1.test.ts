@@ -5,7 +5,10 @@ import { parseBudgetHuf, qualifyLead, DEFAULT_SETTINGS } from "../src/lib/qualif
 import { validateUpload } from "../src/lib/uploads";
 import { ingestWebhookLead, normalizeInbound, webhookAuthorized } from "../src/lib/webhook";
 import { listNotifications, getLead } from "../src/lib/leads";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defaultQuoteLines, quoteTotals } from "../src/lib/pricing";
 import { approveQuote, bookConsultation, journeyPayload, saveQuote, setJourneyPhase } from "../src/lib/journey";
 import {
@@ -13,10 +16,13 @@ import {
   googleCalendarUrl,
   outlookCalendarUrl,
 } from "../src/lib/calendar-links";
+import { buildQuotePdf, quotePdfFilename } from "../src/lib/quote-pdf";
+import { sheetFromLead } from "../src/lib/sheet";
 
 describe("Phase 1 copy and qualification", () => {
-  it("keeps the nine formal questions and never uses an em dash", () => {
-    expect(QUESTIONS).toHaveLength(9);
+  it("keeps the ten formal questions and never uses an em dash", () => {
+    expect(QUESTIONS).toHaveLength(10);
+    expect(GREETING).toContain("Tíz rövid kérdést");
     for (const question of QUESTIONS) {
       expect(SUGGESTED_OPTIONS[question.step]?.length ?? 0).toBeGreaterThan(1);
       for (const option of SUGGESTED_OPTIONS[question.step]) {
@@ -69,14 +75,15 @@ describe("Phase 1 copy and qualification", () => {
 });
 
 describe("Phase 1 conversation and webhook", () => {
-  it("completes the nine-question flow, stores the sheet, and logs a notification", async () => {
+  it("completes the ten-question flow, stores the sheet, and logs a notification", async () => {
     const started = await startConversation({ source: "test", environment: "local" });
     const opening = await conversationState(started.lead.id);
     expect(started.lead.currentStep).toBe(1);
     expect(opening?.messages.some((message) => message.body.includes("milyen néven szólíthatjuk"))).toBe(true);
     const answers = [
       "Kovács Anna",
-      "anna@example.com, +36 30 123 4567",
+      "+36 30 123 4567",
+      "anna@example.com",
       "Egyedi konyhabútor",
       "Budapest, II. kerület",
       "4,2 folyóméter",
@@ -96,7 +103,7 @@ describe("Phase 1 conversation and webhook", () => {
     expect(stored?.status).toBe("prequalified");
     const notifications = await listNotifications(started.lead.id);
     expect(notifications.length).toBeGreaterThan(0);
-    expect(lead.currentStep).toBe(10);
+    expect(lead.currentStep).toBe(11);
   });
 
   it("starts the chat at the name question and accepts each suggested answer", async () => {
@@ -104,14 +111,15 @@ describe("Phase 1 conversation and webhook", () => {
     expect(started.lead.currentStep).toBe(1);
     const answers = [
       "Kovács Anna",
+      "+36 30 123 4567",
       "anna@example.com",
-      SUGGESTED_OPTIONS[3][0].value,
       SUGGESTED_OPTIONS[4][0].value,
       SUGGESTED_OPTIONS[5][0].value,
       SUGGESTED_OPTIONS[6][0].value,
-      SUGGESTED_OPTIONS[7][2].value,
-      SUGGESTED_OPTIONS[8][1].value,
-      SUGGESTED_OPTIONS[9][0].value,
+      SUGGESTED_OPTIONS[7][0].value,
+      SUGGESTED_OPTIONS[8][2].value,
+      SUGGESTED_OPTIONS[9][1].value,
+      SUGGESTED_OPTIONS[10][0].value,
     ];
     let lead = started.lead;
     for (const answer of answers) {
@@ -119,22 +127,29 @@ describe("Phase 1 conversation and webhook", () => {
     }
     const finished = await getLead(started.lead.id);
     expect(finished?.contactName).toBe("Kovács Anna");
+    expect(finished?.contactPhone).toBe("+36 30 123 4567");
     expect(finished?.contactEmail).toBe("anna@example.com");
     expect(finished?.furnitureType).toBe("Konyhabútor");
     expect(finished?.location).toBe("Budapest");
     expect(finished?.plansNote).toBe("Még nincs tervem, csak elképzelésem");
     expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
-    expect(lead.currentStep).toBe(10);
+    expect(lead.currentStep).toBe(11);
     const finishedState = await conversationState(started.lead.id);
     expect(finishedState?.sheet.status).toBe("Előminősítve");
     expect(finishedState?.journey?.phase).toBe(2);
   });
 
-  it("marks a phone-only lead Előminősítve after the ninth valid answer", async () => {
+  it("does not complete intake until both phone and email are stored", async () => {
     const started = await startConversation({ source: "web_chat", environment: "local" });
+    await answerQuestion(started.lead.id, "Szabó Péter");
+    const afterPhone = await answerQuestion(started.lead.id, "+36 20 555 4444");
+    expect(afterPhone.contactPhone).toBe("+36 20 555 4444");
+    expect(afterPhone.contactEmail).toBeNull();
+    expect(afterPhone.currentStep).toBe(3);
+    const incomplete = await conversationState(started.lead.id);
+    expect(incomplete?.assessmentComplete).toBe(false);
     const answers = [
-      "Szabó Péter",
-      "+36 20 555 4444",
+      "peter@example.com",
       "Gardrób / beépített szekrény",
       "Győr",
       "Közepes projekt (konyha vagy több bútor)",
@@ -166,16 +181,16 @@ describe("Phase 1 conversation and webhook", () => {
     const stored = await getLead(started.lead.id);
     expect(stored?.contactName).toBe("Űrlap Teszt");
     expect(stored?.contactEmail).toBe("urlap@example.com");
-    expect(stored?.currentStep).toBe(3);
+    expect(stored?.currentStep).toBe(4);
 
     const optionAnswers = [
-      SUGGESTED_OPTIONS[3][0].value,
       SUGGESTED_OPTIONS[4][0].value,
       SUGGESTED_OPTIONS[5][0].value,
       SUGGESTED_OPTIONS[6][0].value,
-      SUGGESTED_OPTIONS[7][2].value,
-      SUGGESTED_OPTIONS[8][1].value,
-      SUGGESTED_OPTIONS[9][0].value,
+      SUGGESTED_OPTIONS[7][0].value,
+      SUGGESTED_OPTIONS[8][2].value,
+      SUGGESTED_OPTIONS[9][1].value,
+      SUGGESTED_OPTIONS[10][0].value,
     ];
     let lead = started.lead;
     for (const answer of optionAnswers) {
@@ -189,7 +204,7 @@ describe("Phase 1 conversation and webhook", () => {
     expect(finished?.plansNote).toBe("Még nincs tervem, csak elképzelésem");
     expect(finished?.budgetRange).toBe("2-4 millió Ft");
     expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
-    expect(lead.currentStep).toBe(10);
+    expect(lead.currentStep).toBe(11);
   });
 
   it("rejects the inbound webhook when no token is configured", () => {
@@ -248,23 +263,33 @@ describe("Phase 1 conversation and webhook", () => {
     expect(rejectedName.contactName).toBeNull();
 
     await answerQuestion(started.lead.id, "Kovács Anna");
-    const rejectedContact = await answerQuestion(started.lead.id, "asdf");
-    expect(rejectedContact.currentStep).toBe(2);
-    expect(rejectedContact.contactEmail).toBeNull();
-    expect(rejectedContact.contactPhone).toBeNull();
+    const rejectedPhone = await answerQuestion(started.lead.id, "asdf");
+    expect(rejectedPhone.currentStep).toBe(2);
+    expect(rejectedPhone.contactPhone).toBeNull();
+    const rejectedPhoneEmail = await answerQuestion(started.lead.id, "anna@example.com");
+    expect(rejectedPhoneEmail.currentStep).toBe(2);
+    const rejectedShortPhone = await answerQuestion(started.lead.id, "23");
+    expect(rejectedShortPhone.currentStep).toBe(2);
+
+    await answerQuestion(started.lead.id, "+36 30 123 4567");
+    const rejectedEmailPhone = await answerQuestion(started.lead.id, "+36 30 123 4567");
+    expect(rejectedEmailPhone.currentStep).toBe(3);
+    expect(rejectedEmailPhone.contactEmail).toBeNull();
+    const rejectedEmail = await answerQuestion(started.lead.id, "23");
+    expect(rejectedEmail.currentStep).toBe(3);
 
     await answerQuestion(started.lead.id, "anna@example.com");
     await answerQuestion(started.lead.id, "Konyhabútor");
     const rejectedLocation = await answerQuestion(started.lead.id, "23");
-    expect(rejectedLocation.currentStep).toBe(4);
+    expect(rejectedLocation.currentStep).toBe(5);
     expect(rejectedLocation.location).toBeNull();
     const rejectedGibberish = await answerQuestion(started.lead.id, "asdf");
-    expect(rejectedGibberish.currentStep).toBe(4);
+    expect(rejectedGibberish.currentStep).toBe(5);
     expect(rejectedGibberish.location).toBeNull();
 
     const gyor = await answerQuestion(started.lead.id, "gyor");
     expect(gyor.location).toBe("Győr");
-    expect(gyor.currentStep).toBe(5);
+    expect(gyor.currentStep).toBe(6);
   });
 
   it("accepts real towns and advances the qualification", async () => {
@@ -277,7 +302,7 @@ describe("Phase 1 conversation and webhook", () => {
       await answerQuestion(started.lead.id, "Konyhabútor");
       const updated = await answerQuestion(started.lead.id, town);
       expect(updated.location).toBe(town);
-      expect(updated.currentStep).toBe(5);
+      expect(updated.currentStep).toBe(6);
     }
   });
 
@@ -330,6 +355,7 @@ describe("Structured calculation, follow-up and report", () => {
     const started = await startConversation({ source: "test", environment: "local" });
     for (const answer of [
       "Kovács Anna",
+      "+36 30 123 4567",
       "anna@example.com",
       "Konyhabútor",
       "Budapest",
@@ -379,6 +405,7 @@ describe("Structured calculation, follow-up and report", () => {
     const openedEarly = await startConversation({ source: "test", environment: "local" });
     for (const answer of [
       "Kovács Anna",
+      "+36 30 123 4567",
       "anna@example.com",
       "Konyhabútor",
       "Budapest",
@@ -400,6 +427,8 @@ describe("Structured calculation, follow-up and report", () => {
       name: "Kovács Anna",
       furnitureType: "Konyhabútor",
       location: "Budapest",
+      phone: "+36 30 123 4567",
+      email: "anna@example.com",
       date: "2026-12-22",
       time: "10:00",
     };
@@ -416,6 +445,72 @@ describe("Structured calculation, follow-up and report", () => {
     expect(ics).toContain("SUMMARY:NUBUT Furniture konzultáció - Vadász Márkó");
     expect(ics).toContain("LOCATION:Online / Telefonos konzultáció (+36 30 695 1205)");
     expect(ics.includes("\u2014")).toBe(false);
+  });
+
+  it("builds a downloadable quote PDF with Hungarian diacritics", async () => {
+    const started = await startConversation({ source: "test", environment: "local" });
+    for (const answer of [
+      "Kovács Anna",
+      "+36 30 123 4567",
+      "anna@example.com",
+      "Konyhabútor",
+      "Győr",
+      "Közepes projekt (konyha vagy több bútor)",
+      "3-6 hónapon belül",
+      "Még nincs tervem, csak elképzelésem",
+      "4-8 millió Ft",
+      "Natúr tölgy / furnér",
+    ]) {
+      await answerQuestion(started.lead.id, answer);
+    }
+    const lead = await getLead(started.lead.id);
+    const flow = await journeyPayload(started.lead.id);
+    expect(lead).toBeTruthy();
+    expect(flow?.journey.lines.length).toBeGreaterThan(0);
+    const sheet = sheetFromLead(lead!, 0);
+    const pdf = await buildQuotePdf({
+      sheet,
+      lines: flow!.journey.lines,
+      booking: { date: "2026-12-22", time: "10:00" },
+      furnitureType: lead!.furnitureType,
+      projectSize: lead!.projectSize,
+      frontMaterial: lead!.frontMaterial,
+      issuedAt: new Date("2026-12-21T10:00:00Z"),
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.byteLength).toBeGreaterThan(2000);
+    expect(quotePdfFilename(sheet.name)).toBe("NUBUT-arajanlat-kovacs-anna.pdf");
+
+    const dir = mkdtempSync(path.join(tmpdir(), "nubut-pdf-"));
+    const file = path.join(dir, "quote.pdf");
+    writeFileSync(file, pdf);
+    const text = execFileSync("pdftotext", ["-enc", "UTF-8", file, "-"], { encoding: "utf8" }).replace(/\s+/g, " ");
+    for (const needle of [
+      "Tájékoztató árajánlat és projektösszefoglaló",
+      "Ügyfél- és projektadatok",
+      "Kovács Anna",
+      "Telefonszám",
+      "E-mail cím",
+      "Költségkeret",
+      "Strukturált kalkuláció",
+      "Nettó összesen",
+      "ÁFA (27%)",
+      "Bruttó összeg",
+      "Tájékoztató kalkuláció mintaártábla alapján, végleges ajánlat helyszíni felmérés után készül.",
+      "Lefoglalt konzultáció",
+      "Vadász Márkó",
+      "2094 Nagykovácsi, Greszl Ferenc utca 16/B.",
+      "ő",
+      "ű",
+      "műhely",
+      "Győr",
+      "Natúr tölgy / furnér",
+    ]) {
+      expect(text).toContain(needle);
+    }
+    expect(text.includes("\u2014")).toBe(false);
+    const fonts = execFileSync("pdffonts", [file], { encoding: "utf8" });
+    expect(fonts).toMatch(/DejaVuSans/);
   });
 });
 

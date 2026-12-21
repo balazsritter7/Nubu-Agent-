@@ -74,6 +74,15 @@ export function ArrowIcon(props: IconProps) {
   );
 }
 
+export function MailIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="6" width="16" height="12" rx="1.5" />
+      <path d="M5 7.5 12 13l7-5.5" />
+    </Svg>
+  );
+}
+
 export function PersonIcon(props: IconProps) {
   return <UserIcon {...props} />;
 }

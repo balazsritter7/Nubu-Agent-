@@ -7,6 +7,8 @@ export type ConsultationInput = {
   name: string;
   furnitureType: string;
   location: string;
+  phone: string;
+  email: string;
   date: string;
   time: string;
 };
@@ -40,6 +42,8 @@ function utcStamp(date: Date): string {
 export function consultationDetails(input: ConsultationInput): string {
   return [
     `Érdeklődő: ${input.name}`,
+    `Telefonszám: ${input.phone}`,
+    `E-mail cím: ${input.email}`,
     `Bútor típusa: ${input.furnitureType}`,
     `Helyszín: ${input.location}`,
     `Kapcsolattartó: ${OWNER_NAME}, ${OWNER_PHONE}`,

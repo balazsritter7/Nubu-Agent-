@@ -17,7 +17,8 @@ export function assessmentComplete(
 ): boolean {
   return Boolean(
     lead.contactName?.trim() &&
-      (lead.contactEmail?.trim() || lead.contactPhone?.trim()) &&
+      lead.contactEmail?.trim() &&
+      lead.contactPhone?.trim() &&
       lead.furnitureType?.trim() &&
       lead.location?.trim() &&
       lead.projectSize?.trim() &&

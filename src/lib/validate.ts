@@ -75,7 +75,7 @@ function hasAny(text: string, words: string[]): boolean {
 }
 
 export function validateFurniture(text: string): string | null {
-  const option = matchesOption(3, text);
+  const option = matchesOption(4, text);
   if (option) return option;
   if (isGibberish(text) || /^\d+$/.test(text.trim())) return null;
   if (
@@ -103,13 +103,13 @@ export function validateFurniture(text: string): string | null {
 }
 
 export function validateLocation(text: string): string | null {
-  const option = matchesOption(4, text);
+  const option = matchesOption(5, text);
   if (option) return option;
   return resolvePlace(text);
 }
 
 export function validateSize(text: string): string | null {
-  const option = matchesOption(5, text);
+  const option = matchesOption(6, text);
   if (option) return option;
   if (isGibberish(text) || /^\d+([.,]\d+)?$/.test(text.trim())) return null;
   const hasUnit = hasAny(text, [
@@ -133,7 +133,7 @@ export function validateSize(text: string): string | null {
 }
 
 export function validateSchedule(text: string): string | null {
-  const option = matchesOption(6, text);
+  const option = matchesOption(7, text);
   if (option) return option;
   if (isGibberish(text) || /^\d+$/.test(text.trim())) return null;
   if (
@@ -159,7 +159,7 @@ export function validateSchedule(text: string): string | null {
 
 export function validatePlans(text: string, uploadCount: number): string | null {
   if (uploadCount > 0) return `${uploadCount} feltöltött fájl`;
-  const option = matchesOption(7, text);
+  const option = matchesOption(8, text);
   if (option) return option;
   if (text.includes("Most töltök fel")) return null;
   if (isGibberish(text) || /^\d+$/.test(text.trim())) return null;
@@ -182,7 +182,7 @@ export function validatePlans(text: string, uploadCount: number): string | null 
 }
 
 export function validateBudget(text: string): string | null {
-  const option = matchesOption(8, text);
+  const option = matchesOption(9, text);
   if (option) return option;
   if (isGibberish(text) || /^\d+$/.test(text.trim())) return null;
   if (
@@ -194,7 +194,7 @@ export function validateBudget(text: string): string | null {
 }
 
 export function validateFront(text: string): string | null {
-  const option = matchesOption(9, text);
+  const option = matchesOption(10, text);
   if (option) return option;
   if (isGibberish(text) || /^\d+$/.test(text.trim())) return null;
   if (

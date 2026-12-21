@@ -111,7 +111,8 @@ export function qualifyLead(
 
   const required: Array<[string, string | null]> = [
     ["Név", lead.contactName],
-    ["Elérhetőség", lead.contactEmail || lead.contactPhone],
+    ["Telefonszám", lead.contactPhone],
+    ["E-mail cím", lead.contactEmail],
     ["Bútor típusa", lead.furnitureType],
     ["Helyszín", lead.location],
     ["Projekt mérete", lead.projectSize],

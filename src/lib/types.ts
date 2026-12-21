@@ -108,6 +108,8 @@ export type NotificationRecord = {
 export type ProjectSheet = {
   status: string;
   name: string;
+  phone: string;
+  email: string;
   contact: string;
   furnitureType: string;
   location: string;

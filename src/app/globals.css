@@ -994,6 +994,13 @@ th {
   margin-bottom: 0;
 }
 
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .overview-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1193,6 +1200,15 @@ th {
   .report-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .report-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .report-actions .btn {
+    width: 100%;
   }
 
   .calc-body .table-wrap table {

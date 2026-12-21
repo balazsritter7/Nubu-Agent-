@@ -20,6 +20,8 @@ export function sheetFromLead(
   return {
     status: STATUS_LABEL[lead.status],
     name: displayOrDash(lead.contactName),
+    phone: displayOrDash(lead.contactPhone),
+    email: displayOrDash(lead.contactEmail),
     contact: contactParts.length > 0 ? contactParts.join(", ") : "\u2013",
     furnitureType: displayOrDash(lead.furnitureType),
     location: displayOrDash(lead.location),
@@ -39,7 +41,8 @@ export function sheetSummary(sheet: ProjectSheet): string {
   return [
     `Státusz: ${sheet.status}`,
     `Név: ${sheet.name}`,
-    `Elérhetőség: ${sheet.contact}`,
+    `Telefonszám: ${sheet.phone}`,
+    `E-mail cím: ${sheet.email}`,
     `Bútor típusa: ${sheet.furnitureType}`,
     `Helyszín: ${sheet.location}`,
     `Projekt mérete: ${sheet.projectSize}`,
