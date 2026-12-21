@@ -27,7 +27,7 @@ async function run(viewport, prefix) {
   for (const label of [
     "1. Előminősítés",
     "2. Kalkuláció és ajánlat",
-    "3. Utánkövetés és naptár",
+    "3. Naptár",
     "4. Riport",
   ]) {
     const tab = page.getByRole("button", { name: label });
@@ -52,34 +52,69 @@ async function run(viewport, prefix) {
 
   await page.getByRole("heading", { name: "Strukturált kalkuláció" }).waitFor({ timeout: 15000 });
   await page.getByText("Előminősítve").waitFor();
-  await page.getByText("Minta árazási adatbázis").waitFor();
+  await page.getByText("A tételek a mintaártáblából származnak.").waitFor();
+  await page.getByText("Az ajánlatot csak Vadász Márkó jóváhagyása után lehet elküldeni.").waitFor();
   await page.screenshot({ path: `${out}/${prefix}-02-calculation.png`, fullPage: true });
+
+  const qty = page.locator(".calc-body input[type='number']").first();
+  await qty.fill("8");
+  await page.getByText("Az ajánlat meghaladja a megadott költségkeretet.").waitFor({ timeout: 10000 });
+  await qty.waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const input = document.querySelector(".calc-body input[type='number']");
+    return input instanceof HTMLInputElement && !input.disabled;
+  });
+  await qty.fill("1");
+  await page.waitForFunction(() => {
+    const input = document.querySelector(".calc-body input[type='number']");
+    return input instanceof HTMLInputElement && !input.disabled && input.value === "1";
+  });
 
   await page.getByRole("button", { name: "1. Előminősítés" }).click();
   await page.getByRole("button", { name: "Tovább a kalkulációhoz és ajánlathoz" }).waitFor();
   await page.getByRole("button", { name: "Tovább a kalkulációhoz és ajánlathoz" }).click();
   await page.getByRole("heading", { name: "Strukturált kalkuláció" }).waitFor();
 
-  const approve = page.getByRole("button", { name: "Ajánlat jóváhagyása és tovább a 3. lépésre" });
+  const approve = page.getByRole("button", { name: "Jóváhagyás és továbblépés" });
   if (!(await approve.isDisabled())) throw new Error(`${prefix}: approve enabled before checklist`);
+  await page.getByText("A folytatáshoz mindhárom pontot jelölje be.").waitFor();
   await page.getByLabel("Méretek és tervek ellenőrizve").check();
   await page.getByLabel("Anyag- és vasalatköltség jóváhagyva").check();
   await page.getByLabel("Gyártási határidő visszaigazolva").check();
   await approve.click();
 
-  await page.getByRole("heading", { name: "Automatikus utánkövetési sorozat" }).waitFor({ timeout: 15000 });
-  await page.getByRole("button", { name: "Előnézet megnyitása" }).first().click();
-  await page.getByText("Tisztelt Kovács Anna").first().waitFor();
-  await page.screenshot({ path: `${out}/${prefix}-03-followup.png`, fullPage: true });
-
-  await page.locator(".day-grid .slot").first().click();
-  await page.getByRole("button", { name: "10:00" }).click();
-  await page.getByRole("button", { name: "Időpont lefoglalása és tovább a 4. Riportra" }).click();
-
-  await page.getByRole("heading", { name: "Riport" }).waitFor({ timeout: 15000 });
+  await page.getByRole("heading", { name: "Konzultáció foglalása" }).waitFor({ timeout: 15000 });
+  if (await page.getByText("Automatikus utánkövetési sorozat").count()) {
+    throw new Error(`${prefix}: follow-up section is still visible`);
+  }
+  if (await page.getByText("Utánkövetés").count()) {
+    throw new Error(`${prefix}: follow-up wording is still visible`);
+  }
   await page.getByText("Kovács Anna").waitFor();
-  await page.getByText("Mintaadat").first().waitFor();
-  await page.getByRole("button", { name: "Új érdeklődés indítása" }).waitFor();
+  await page.getByRole("heading", { name: "Szabad időpontok" }).waitFor();
+  await page.screenshot({ path: `${out}/${prefix}-03-calendar.png`, fullPage: true });
+
+  await page.locator(".day-tile").first().click();
+  await page.getByRole("button", { name: "10:00" }).click();
+  await page.getByRole("button", { name: "Időpont foglalása és tovább a riporthoz" }).click();
+
+  await page.getByRole("heading", { name: "Projekt összefoglaló" }).waitFor({ timeout: 15000 });
+  await page.getByText("Kovács Anna").first().waitFor();
+  await page.getByText("Kitöltött projektadatok").waitFor();
+  await page.getByRole("link", { name: "Google Naptárba mentés" }).waitFor();
+  const google = await page.getByRole("link", { name: "Google Naptárba mentés" }).getAttribute("href");
+  const outlook = await page.getByRole("link", { name: "Outlook naptárba mentés" }).getAttribute("href");
+  if (!google?.startsWith("https://calendar.google.com/calendar/render?")) {
+    throw new Error(`${prefix}: google calendar link missing`);
+  }
+  if (!outlook?.startsWith("https://outlook.live.com/calendar/0/deeplink/compose?")) {
+    throw new Error(`${prefix}: outlook calendar link missing`);
+  }
+  await page.getByRole("button", { name: "Apple / egyéb naptár (.ics)" }).waitFor();
+  if (await page.getByText("Mintaadat").count()) {
+    throw new Error(`${prefix}: owner sample rows are still on the customer report`);
+  }
+  await page.getByRole("link", { name: "Tulajdonosi nézet" }).waitFor();
   await page.screenshot({ path: `${out}/${prefix}-04-report.png`, fullPage: true });
 
   const body = await page.locator("body").innerText();

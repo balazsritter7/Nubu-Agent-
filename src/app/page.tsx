@@ -1,15 +1,28 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { SUGGESTED_OPTIONS } from "@/lib/copy";
 import { formatHuf, quoteTotals, type QuoteLine, type QuoteOption } from "@/lib/pricing";
+import { parseBudgetHuf } from "@/lib/qualification";
+import {
+  buildConsultationIcs,
+  CONSULT_LOCATION,
+  formatConsultationLong,
+  formatConsultationShort,
+  googleCalendarUrl,
+  OWNER_NAME,
+  OWNER_PHONE,
+  outlookCalendarUrl,
+} from "@/lib/calendar-links";
 import {
   ArrowIcon,
   CalendarIcon,
   ChatIcon,
   ClockIcon,
   CoinsIcon,
+  InfoIcon,
+  WarningIcon,
   LayersIcon,
   PersonIcon,
   PhoneIcon,
@@ -139,20 +152,9 @@ const EMPTY_SHEET: Sheet = {
 const PHASES: Array<{ id: Phase; label: string }> = [
   { id: 1, label: "1. Előminősítés" },
   { id: 2, label: "2. Kalkuláció és ajánlat" },
-  { id: 3, label: "3. Utánkövetés és naptár" },
+  { id: 3, label: "3. Naptár" },
   { id: 4, label: "4. Riport" },
 ];
-
-const STATUS_TEXT: Record<string, string> = {
-  waiting: "Várakozás érdeklődőre",
-  qualifying: "Előminősítés alatt",
-  qualified: "Minősített",
-  prequalified: "Előminősítve",
-  quote_approved: "Ajánlat jóváhagyva",
-  booked: "Konzultáció lefoglalva",
-  notified: "Márkó értesítve",
-  archived: "Archivált",
-};
 
 const PHASE_COPY: Record<Phase, { before: string; accent: string; lead: string }> = {
   1: {
@@ -163,19 +165,67 @@ const PHASE_COPY: Record<Phase, { before: string; accent: string; lead: string }
   2: {
     before: "Kalkuláció és ",
     accent: "ajánlat",
-    lead: "A tételek a strukturált ártáblából készülnek. Az ajánlat csak Vadász Márkó jóváhagyása után léphet tovább.",
+    lead: "Az ajánlatot csak Vadász Márkó jóváhagyása után lehet elküldeni.",
   },
   3: {
-    before: "Utánkövetés és ",
-    accent: "naptár",
-    lead: "Az utánkövetési levelek az aktív érdeklődő nevére és bútortípusára készülnek. A konzultáció 30 perces.",
+    before: "",
+    accent: "Naptár",
+    lead: "",
   },
   4: {
-    before: "Tulajdonosi ",
-    accent: "riport",
-    lead: "A mutatók az imént végigvitt érdeklődőt és a Mintaadat sorokat mutatják.",
+    before: "Projekt ",
+    accent: "összefoglaló",
+    lead: "Minden rögzített adat, kalkulációs részlet és konzultációs időpont egy helyen.",
   },
 };
+
+const WEEKDAY_NAMES = ["Vasárnap", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat"];
+
+function isoDate(date: Date): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function upcomingWeekdays(weekOffset: number, from = new Date()) {
+  const days: Array<{ value: string; weekday: string; day: number }> = [];
+  const cursor = new Date(from);
+  cursor.setHours(12, 0, 0, 0);
+  cursor.setDate(cursor.getDate() + 1);
+  let skipped = 0;
+  while (days.length < 5) {
+    const weekday = cursor.getDay();
+    if (weekday !== 0 && weekday !== 6) {
+      if (skipped < weekOffset * 5) skipped += 1;
+      else {
+        days.push({
+          value: isoDate(cursor),
+          weekday: WEEKDAY_NAMES[weekday],
+          day: cursor.getDate(),
+        });
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}
+
+function weekOffsetFor(date: string): number {
+  for (let offset = 0; offset < 16; offset += 1) {
+    if (upcomingWeekdays(offset).some((day) => day.value === date)) return offset;
+  }
+  return 0;
+}
+
+function weekMonthLabel(days: Array<{ value: string }>): string {
+  const labels = days.map((day) => {
+    const date = new Date(`${day.value}T12:00:00`);
+    return new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long" }).format(date);
+  });
+  return [...new Set(labels)].join(" / ");
+}
 
 export default function HomePage() {
   const [state, setState] = useState<IntakeState | null>(null);
@@ -192,9 +242,9 @@ export default function HomePage() {
     materials: false,
     deadline: false,
   });
-  const [openFollowup, setOpenFollowup] = useState<string | null>(null);
   const [bookingDate, setBookingDate] = useState("");
   const [bookingTime, setBookingTime] = useState("");
+  const [weekOffset, setWeekOffset] = useState(0);
   const startedRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -205,8 +255,10 @@ export default function HomePage() {
     setFlow(next);
     setLines(next.journey.lines);
     setChecklist(next.journey.checklist);
-    setBookingDate(next.journey.booking?.date ?? next.calendar.days[0]?.value ?? "");
+    const nextDate = next.journey.booking?.date ?? upcomingWeekdays(0)[0]?.value ?? "";
+    setBookingDate(nextDate);
     setBookingTime(next.journey.booking?.time ?? "");
+    setWeekOffset(next.journey.booking?.date ? weekOffsetFor(next.journey.booking.date) : 0);
     setPhase(preferPhase ?? next.journey.phase);
   }
 
@@ -283,9 +335,43 @@ export default function HomePage() {
   const complete = Boolean(state?.assessmentComplete || flow?.assessmentComplete);
   const totals = lines.length > 0 ? quoteTotals(lines) : flow?.totals;
   const checklistReady = checklist.dimensions && checklist.materials && checklist.deadline;
+  const budget = parseBudgetHuf(sheet.budgetRange === "\u2013" ? "" : sheet.budgetRange);
+  const overBudget = Boolean(budget.max && (totals?.grossHuf ?? 0) > budget.max);
+  const weekDays = useMemo(() => upcomingWeekdays(weekOffset), [weekOffset]);
+  const monthLabel = weekMonthLabel(weekDays);
+  const booking = flow?.journey.booking ?? null;
+  const consultation = booking
+    ? {
+        name: sheet.name,
+        furnitureType: sheet.furnitureType,
+        location: sheet.location,
+        date: booking.date,
+        time: booking.time,
+      }
+    : null;
+
+  function downloadIcs() {
+    if (!consultation) return;
+    const blob = new Blob([buildConsultationIcs(consultation)], {
+      type: "text/calendar;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "nubut-konzultacio.ics";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   const stepNumber = finished ? 9 : Math.min(Math.max(question ?? 1, 1), 9);
   const progress = Math.round((stepNumber / 9) * 100);
   const lastAssistantId = [...(state?.messages ?? [])].reverse().find((message) => message.role === "assistant")?.id;
+
+  useEffect(() => {
+    if (phase !== 3 || weekDays.length === 0) return;
+    if (!weekDays.some((day) => day.value === bookingDate)) {
+      setBookingDate(weekDays[0].value);
+    }
+  }, [phase, weekOffset, bookingDate, weekDays]);
 
   useEffect(() => {
     if (!question || finished || phase !== 1) return;
@@ -490,18 +576,6 @@ export default function HomePage() {
     }
   }
 
-  async function toggleFollowup(stepId: string, active: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      await journeyAction({ action: "followup", stepId, active }, 3);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Az utánkövetés mentése sikertelen.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function book() {
     if (!bookingDate || !bookingTime) {
       setError("Kérem, válasszon hétköznapot és 30 perces időpontot.");
@@ -558,11 +632,15 @@ export default function HomePage() {
       </Link>
     </header>
     <main className="page">
-      <h1>
-        {PHASE_COPY[phase].before}
-        <em>{PHASE_COPY[phase].accent}</em>
-      </h1>
-      <p className="lead">{PHASE_COPY[phase].lead}</p>
+      {phase !== 3 && phase !== 4 ? (
+        <>
+          <h1>
+            {PHASE_COPY[phase].before}
+            <em>{PHASE_COPY[phase].accent}</em>
+          </h1>
+          <p className="lead">{PHASE_COPY[phase].lead}</p>
+        </>
+      ) : null}
 
       {phase === 1 ? (
         <section className="workspace">
@@ -720,16 +798,27 @@ export default function HomePage() {
             <header className="card-head sheet-head">
               <div>
                 <h2>Projektadatlap</h2>
-                <p>Az előminősítésből átvett adatok.</p>
               </div>
               <span className="status-pill">
                 <i />
                 {sheet.status}
               </span>
             </header>
-            <dl className="sheet summary-sheet">
-              {SUMMARY_ROWS.map(([key, label]) => (
-                <div className="sheet-row" key={key}>
+            <dl className="summary-grid">
+              {(
+                [
+                  ["name", "Név"],
+                  ["contact", "Elérhetőség"],
+                  ["location", "Helyszín"],
+                  ["furnitureType", "Bútor típusa"],
+                  ["projectSize", "Projekt mérete"],
+                  ["schedule", "Ütemezés"],
+                  ["frontMaterial", "Frontanyag"],
+                  ["plans", "Tervek"],
+                  ["budgetRange", "Költségkeret"],
+                ] as Array<[keyof Sheet, string]>
+              ).map(([key, label]) => (
+                <div key={key}>
                   <dt>{label}</dt>
                   <dd>{sheet[key]}</dd>
                 </div>
@@ -737,23 +826,20 @@ export default function HomePage() {
             </dl>
           </article>
 
-          <section className="workspace">
+          <section className="calc-layout">
             <article className="card calc-card">
               <header className="card-head">
                 <h2>Strukturált kalkuláció</h2>
-                <p>{flow?.pricingNotice}</p>
+                <p>A tételek a mintaártáblából származnak.</p>
               </header>
               <div className="calc-body">
-                <p className="muted">
-                  Az árak kizárólag a strukturált ártáblából származnak. A rendszer nem becsül árat.
-                </p>
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
                         <th>Tétel</th>
                         <th>Választék</th>
-                        <th>Mennyiség</th>
+                        <th>Db</th>
                         <th>Nettó egységár</th>
                         <th>Nettó összesen</th>
                       </tr>
@@ -775,7 +861,7 @@ export default function HomePage() {
                               ))}
                             </select>
                           </td>
-                          <td data-label="Mennyiség">
+                          <td data-label="Db">
                             <input
                               type="number"
                               min={1}
@@ -800,11 +886,11 @@ export default function HomePage() {
                     <dd>{formatHuf(totals?.netHuf ?? 0)}</dd>
                   </div>
                   <div>
-                    <dt>ÁFA 27%</dt>
+                    <dt>ÁFA (27%)</dt>
                     <dd>{formatHuf(totals?.vatHuf ?? 0)}</dd>
                   </div>
-                  <div>
-                    <dt>Bruttó</dt>
+                  <div className="gross-row">
+                    <dt>Bruttó összeg</dt>
                     <dd>{formatHuf(totals?.grossHuf ?? 0)}</dd>
                   </div>
                 </dl>
@@ -812,25 +898,22 @@ export default function HomePage() {
             </article>
 
             <aside className="card quote-card">
-              <header className="card-head">
-                <h2>Ajánlat-előnézet és tulajdonosi jóváhagyás</h2>
-                <p>Az ajánlat Vadász Márkó kifejezett jóváhagyása nélkül nem megy ki.</p>
+              <header className="card-head sheet-head">
+                <h2>Ajánlat-előnézet</h2>
+                <span className="draft-pill">Tervezet</span>
               </header>
               <div className="quote-body">
                 <p>Tisztelt {sheet.name}!</p>
                 <p>
-                  Köszönjük megkeresését. Az Ön {sheet.furnitureType} projektjéhez a strukturált
-                  ártábla alapján az alábbi ajánlattervezet készült. Helyszín: {sheet.location}.
-                  Frontanyag: {sheet.frontMaterial}.
+                  Köszönjük megkeresését. {sheet.location} {sheet.furnitureType} tervezett bruttó ára{" "}
+                  {sheet.frontMaterial} fronttal {formatHuf(totals?.grossHuf ?? 0)}.
                 </p>
-                <p>
-                  Nettó összeg: {formatHuf(totals?.netHuf ?? 0)}. ÁFA 27%: {formatHuf(totals?.vatHuf ?? 0)}.
-                  Bruttó összeg: {formatHuf(totals?.grossHuf ?? 0)}.
-                </p>
-                <p>
-                  Ez a tervezet még nem végleges ajánlat. Kiküldés csak Vadász Márkó jóváhagyása után
-                  lehetséges.
-                </p>
+                {overBudget ? (
+                  <p className="budget-alert">
+                    <WarningIcon />
+                    Az ajánlat meghaladja a megadott költségkeretet.
+                  </p>
+                ) : null}
                 <fieldset className="checklist">
                   <legend>Tulajdonosi ellenőrzés</legend>
                   <label>
@@ -873,12 +956,17 @@ export default function HomePage() {
                     Gyártási határidő visszaigazolva
                   </label>
                 </fieldset>
-                <button className="btn" type="button" disabled={busy || !checklistReady} onClick={() => void approve()}>
-                  Ajánlat jóváhagyása és tovább a 3. lépésre
+                <button
+                  className="btn approve-btn"
+                  type="button"
+                  disabled={busy || !checklistReady || Boolean(flow?.journey.quoteApproved)}
+                  onClick={() => void approve()}
+                >
+                  Jóváhagyás és továbblépés
                   <ArrowIcon />
                 </button>
-                {!checklistReady ? (
-                  <p className="muted">A gomb a három ellenőrzési pont bejelölése után válik aktívvá.</p>
+                {!checklistReady && !flow?.journey.quoteApproved ? (
+                  <p className="approve-hint">A folytatáshoz mindhárom pontot jelölje be.</p>
                 ) : null}
                 {error ? <p className="muted">{error}</p> : null}
               </div>
@@ -889,94 +977,86 @@ export default function HomePage() {
 
       {phase === 3 && complete ? (
         flow?.journey.quoteApproved ? (
-          <section className="workspace">
-            <article className="card follow-card">
-              <header className="card-head">
-                <h2>Automatikus utánkövetési sorozat</h2>
-                <p>A levelek az aktív érdeklődő adataival készülnek. A sorozat szüneteltethető.</p>
-              </header>
-              <div className="follow-body">
-                {(flow?.followups ?? []).map((item) => (
-                  <section className="follow-item" key={item.id}>
-                    <div className="follow-head">
-                      <div>
-                        <h3>{item.title}</h3>
-                        <p className="muted">{item.delay}</p>
-                      </div>
-                      <button
-                        className="btn secondary"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void toggleFollowup(item.id, !item.active)}
-                      >
-                        {item.active ? "Aktív, szüneteltetés" : "Szünetel, aktiválás"}
-                      </button>
-                    </div>
-                    <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => setOpenFollowup(openFollowup === item.id ? null : item.id)}
-                    >
-                      {openFollowup === item.id ? "Előnézet elrejtése" : "Előnézet megnyitása"}
-                    </button>
-                    {openFollowup === item.id ? (
-                      <div className="preview-letter">
-                        <p>
-                          <strong>{item.preview.subject}</strong>
-                        </p>
-                        <p>{item.preview.body}</p>
-                      </div>
-                    ) : null}
-                  </section>
-                ))}
-              </div>
-            </article>
-
-            <aside className="card calendar-card">
-              <header className="card-head">
-                <h2>30 perces konzultáció foglalása</h2>
-                <p>{flow?.calendar.demoNote}</p>
+          <section className="calendar-page">
+            <h1 className="calendar-title">
+              <em>Naptár</em>
+            </h1>
+            <article className="card calendar-card">
+              <header className="card-head sheet-head">
+                <h2>Konzultáció foglalása</h2>
+                <span className="duration">
+                  <ClockIcon />
+                  30 perc
+                </span>
               </header>
               <div className="calendar-body">
-                <p>
-                  Érdeklődő: {sheet.name}. Bútor: {sheet.furnitureType}.
+                <p className="lead-line">
+                  {sheet.name} · {sheet.furnitureType}
                 </p>
-                <div className="day-grid">
-                  {(flow?.calendar.days ?? []).map((day) => (
+                <div className="week-bar">
+                  <strong>{monthLabel}</strong>
+                  <div className="week-nav">
+                    <button
+                      type="button"
+                      aria-label="Előző hét"
+                      disabled={weekOffset === 0}
+                      onClick={() => setWeekOffset((value) => Math.max(0, value - 1))}
+                    >
+                      {"<"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Következő hét"
+                      onClick={() => setWeekOffset((value) => value + 1)}
+                    >
+                      {">"}
+                    </button>
+                  </div>
+                </div>
+                <div className="day-tiles">
+                  {weekDays.map((day) => (
                     <button
                       key={day.value}
                       type="button"
-                      className={bookingDate === day.value ? "slot active" : "slot"}
+                      className={bookingDate === day.value ? "day-tile active" : "day-tile"}
                       onClick={() => setBookingDate(day.value)}
                     >
-                      {day.label}
+                      <span>{day.weekday}</span>
+                      <strong>{day.day}</strong>
                     </button>
                   ))}
                 </div>
-                <div className="slot-grid">
+                <h3>Szabad időpontok</h3>
+                <div className="time-grid">
                   {(flow?.calendar.slots ?? []).map((slot) => (
                     <button
                       key={slot}
                       type="button"
-                      className={bookingTime === slot ? "slot active" : "slot"}
+                      className={bookingTime === slot ? "time-pill active" : "time-pill"}
                       onClick={() => setBookingTime(slot)}
                     >
                       {slot}
                     </button>
                   ))}
                 </div>
-                <button className="btn" type="button" disabled={busy} onClick={() => void book()}>
-                  Időpont lefoglalása és tovább a 4. Riportra
+                <button className="btn book-btn" type="button" disabled={busy} onClick={() => void book()}>
+                  Időpont foglalása és tovább a riporthoz
                   <ArrowIcon />
                 </button>
                 {error ? <p className="muted">{error}</p> : null}
+                <p className="demo-note">
+                  <InfoIcon />
+                  <em>Demó mód</em>
+                  <span>·</span>
+                  <span>A foglalás csak ezen a felületen rögzül.</span>
+                </p>
               </div>
-            </aside>
+            </article>
           </section>
         ) : (
           <section className="panel gate">
             <h2>Az ajánlat még nincs jóváhagyva</h2>
-            <p>Az utánkövetéshez előbb Vadász Márkónak jóvá kell hagynia az ajánlatot.</p>
+            <p>A naptárhoz előbb Vadász Márkónak jóvá kell hagynia az ajánlatot.</p>
             <button className="btn" type="button" onClick={() => void openPhase(2)}>
               Vissza a kalkulációhoz
             </button>
@@ -985,107 +1065,180 @@ export default function HomePage() {
       ) : null}
 
       {phase === 4 && complete ? (
-        flow?.journey.booking ? (
-          <section className="stack">
-            <div className="kpi-grid">
-              <article className="kpi">
-                <p>Összes érdeklődő</p>
-                <strong>{flow.report.inquiries}</strong>
-              </article>
-              <article className="kpi">
-                <p>Előminősítettek</p>
-                <strong>{flow.report.prequalified}</strong>
-              </article>
-              <article className="kpi">
-                <p>Jóváhagyott ajánlatok</p>
-                <strong>{flow.report.approvedQuotes}</strong>
-              </article>
-              <article className="kpi">
-                <p>Lefoglalt konzultációk</p>
-                <strong>{flow.report.booked}</strong>
-              </article>
-              <article className="kpi">
-                <p>Átlagos válaszidő</p>
-                <strong>
-                  {flow.report.averageResponseMinutes == null
-                    ? "-"
-                    : flow.report.averageResponseMinutes < 1
-                      ? "kevesebb mint 1 perc"
-                      : `${flow.report.averageResponseMinutes} perc`}
-                </strong>
-              </article>
+        <section className="report-page">
+          <div className="report-head">
+            <div>
+              <h1>
+                {PHASE_COPY[4].before}
+                <em>{PHASE_COPY[4].accent}</em>
+              </h1>
+              <p className="lead">{PHASE_COPY[4].lead}</p>
             </div>
-
-            <section className="workspace">
-              <article className="card report-card">
-                <header className="card-head">
-                  <h2>Státusz eloszlás és érdeklődők</h2>
-                  <p>A Mintaadat sorok a bemutatóhoz tartoznak.</p>
-                </header>
-                <div className="report-body">
-                  <ul className="status-list">
-                    {flow.report.statusBreakdown.map((item) => (
-                      <li key={item.status}>
-                        <span>{STATUS_TEXT[item.status] ?? item.status}</span>
-                        <strong>{item.count}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Név</th>
-                          <th>Bútor</th>
-                          <th>Státusz</th>
-                          <th>Jelölés</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {flow.report.leads.map((lead) => (
-                          <tr key={lead.id}>
-                            <td>{lead.name}</td>
-                            <td>{lead.furnitureType}</td>
-                            <td>{STATUS_TEXT[lead.status] ?? lead.status}</td>
-                            <td>{lead.sample ? "Mintaadat" : "Aktív érdeklődő"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </article>
-
-              <aside className="card report-card">
-                <header className="card-head">
-                  <h2>Legutóbbi aktivitás</h2>
-                  <p>
-                    Foglalt időpont: {flow.journey.booking.date}, {flow.journey.booking.time}.
-                  </p>
-                </header>
-                <div className="report-body">
-                  {flow.report.activity.map((item) => (
-                    <p className="log-item" key={item.id}>
-                      {item.message}
-                    </p>
-                  ))}
-                  <button className="btn" type="button" disabled={busy} onClick={() => void restart()}>
-                    Új érdeklődés indítása
-                    <ArrowIcon />
-                  </button>
-                </div>
-              </aside>
-            </section>
-          </section>
-        ) : (
-          <section className="panel gate">
-            <h2>A konzultáció még nincs lefoglalva</h2>
-            <p>A riporthoz előbb foglaljon 30 perces időpontot.</p>
-            <button className="btn" type="button" onClick={() => void openPhase(3)}>
-              Vissza az utánkövetéshez
+            <button className="btn" type="button" disabled={busy} onClick={() => void restart()}>
+              Új érdeklődés indítása
+              <ArrowIcon />
             </button>
+          </div>
+
+          <div className="overview-strip">
+            <div>
+              <p>Bútor típusa</p>
+              <strong>{sheet.furnitureType}</strong>
+            </div>
+            <div>
+              <p>Helyszín</p>
+              <strong>{sheet.location}</strong>
+            </div>
+            <div>
+              <p>Tervezett bruttó összeg</p>
+              <strong>{formatHuf(totals?.grossHuf ?? 0)}</strong>
+            </div>
+            <div>
+              <p>Konzultáció</p>
+              <strong>
+                {booking ? formatConsultationShort(booking.date, booking.time) : "Még nincs lefoglalva"}
+              </strong>
+            </div>
+            <div>
+              <p>Kapcsolattartó</p>
+              <strong>{OWNER_NAME}</strong>
+            </div>
+          </div>
+
+          <section className="report-layout">
+            <article className="card report-card">
+              <header className="card-head sheet-head">
+                <h2>Kitöltött projektadatok</h2>
+                <span className="status-pill">
+                  <i />
+                  {flow?.journey.quoteApproved ? "Ajánlat jóváhagyva" : "Tervezet"}
+                </span>
+              </header>
+              <dl className="summary-grid">
+                {(
+                  [
+                    ["name", "Név"],
+                    ["contact", "Elérhetőség"],
+                    ["location", "Helyszín"],
+                    ["furnitureType", "Bútor típusa"],
+                    ["projectSize", "Projekt mérete"],
+                    ["schedule", "Ütemezés"],
+                    ["frontMaterial", "Frontanyag"],
+                    ["plans", "Tervek"],
+                    ["budgetRange", "Költségkeret"],
+                  ] as Array<[keyof Sheet, string]>
+                ).map(([key, label]) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd>{sheet[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="report-calc">
+                <h3>Kalkuláció összefoglalása</h3>
+                <ul className="line-summary">
+                  {lines.map((line) => (
+                    <li key={line.id}>
+                      <span>
+                        {line.label}
+                        <small>
+                          {flow?.options[line.id]?.find((option) => option.id === line.optionId)?.label ?? ""}
+                          {`, ${line.quantity} db`}
+                        </small>
+                      </span>
+                      <strong>{formatHuf(line.quantity * line.unitNetHuf)}</strong>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="totals">
+                  <div>
+                    <dt>Nettó</dt>
+                    <dd>{formatHuf(totals?.netHuf ?? 0)}</dd>
+                  </div>
+                  <div>
+                    <dt>ÁFA (27%)</dt>
+                    <dd>{formatHuf(totals?.vatHuf ?? 0)}</dd>
+                  </div>
+                  <div className="gross-row">
+                    <dt>Bruttó összeg</dt>
+                    <dd>{formatHuf(totals?.grossHuf ?? 0)}</dd>
+                  </div>
+                </dl>
+              </div>
+            </article>
+
+            <aside className="card report-card">
+              <header className="card-head">
+                <h2>Lefoglalt konzultáció</h2>
+              </header>
+              <div className="report-body">
+                {booking && consultation ? (
+                  <>
+                    <div className="consult-box">
+                      <CalendarIcon />
+                      <div>
+                        <strong>Lefoglalt konzultáció</strong>
+                        <p>{formatConsultationLong(booking.date, booking.time)}</p>
+                        <p>
+                          {sheet.name} · 30 perc
+                        </p>
+                        <p>
+                          {OWNER_NAME} (NUBUT Furniture · {OWNER_PHONE})
+                        </p>
+                      </div>
+                    </div>
+                    <div className="calendar-actions">
+                      <a
+                        className="btn"
+                        href={googleCalendarUrl(consultation)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Google Naptárba mentés
+                      </a>
+                      <a
+                        className="btn secondary"
+                        href={outlookCalendarUrl(consultation)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Outlook naptárba mentés
+                      </a>
+                      <button className="btn secondary" type="button" onClick={downloadIcs}>
+                        Apple / egyéb naptár (.ics)
+                      </button>
+                    </div>
+                    <p className="muted">{CONSULT_LOCATION}</p>
+                  </>
+                ) : (
+                  <div className="consult-box">
+                    <CalendarIcon />
+                    <div>
+                      <strong>Még nincs lefoglalva</strong>
+                      <p>Válasszon 30 perces konzultációs időpontot.</p>
+                      <button className="btn" type="button" onClick={() => void openPhase(3)}>
+                        Időpont választása
+                        <ArrowIcon />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <h3>Következő lépések</h3>
+                <ol className="timeline">
+                  <li className="done">Előminősítés rögzítve</li>
+                  <li className="done">Kalkuláció elkészítve</li>
+                  <li className={booking ? "done" : ""}>
+                    {booking ? "Konzultáció lefoglalva" : "Konzultáció kiválasztása"}
+                  </li>
+                  <li className={booking ? "done" : ""}>
+                    Vadász Márkó a megbeszélt időpontban keresi Önt
+                  </li>
+                </ol>
+              </div>
+            </aside>
           </section>
-        )
+        </section>
       ) : null}
 
       {phase !== 1 && error && complete ? <p className="footer-note">{error}</p> : null}

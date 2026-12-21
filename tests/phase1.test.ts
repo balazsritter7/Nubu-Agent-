@@ -7,7 +7,12 @@ import { ingestWebhookLead, normalizeInbound } from "../src/lib/webhook";
 import { listNotifications, getLead } from "../src/lib/leads";
 import { readFileSync } from "node:fs";
 import { defaultQuoteLines, quoteTotals } from "../src/lib/pricing";
-import { approveQuote, bookConsultation, journeyPayload, saveQuote } from "../src/lib/journey";
+import { approveQuote, bookConsultation, journeyPayload, saveQuote, setJourneyPhase } from "../src/lib/journey";
+import {
+  buildConsultationIcs,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+} from "../src/lib/calendar-links";
 
 describe("Phase 1 copy and qualification", () => {
   it("keeps the nine formal questions and never uses an em dash", () => {
@@ -354,6 +359,47 @@ describe("Structured calculation, follow-up and report", () => {
     expect(report?.sheet.name).toBe("Kovács Anna");
     const stored = await getLead(started.lead.id);
     expect(stored?.status).toBe("booked");
+
+    const openedEarly = await startConversation({ source: "test", environment: "local" });
+    for (const answer of [
+      "Kovács Anna",
+      "anna@example.com",
+      "Konyhabútor",
+      "Budapest",
+      "Közepes projekt (konyha vagy több bútor)",
+      "3-6 hónapon belül",
+      "Még nincs tervem, csak elképzelésem",
+      "4-8 millió Ft",
+      "Natúr tölgy / furnér",
+    ]) {
+      await answerQuestion(openedEarly.lead.id, answer);
+    }
+    const earlyReport = await setJourneyPhase(openedEarly.lead.id, 4);
+    expect(earlyReport.phase).toBe(4);
+    expect(earlyReport.booking).toBeNull();
+  });
+
+  it("builds encoded calendar links and a Budapest ICS file", () => {
+    const input = {
+      name: "Kovács Anna",
+      furnitureType: "Konyhabútor",
+      location: "Budapest",
+      date: "2026-12-22",
+      time: "10:00",
+    };
+    const google = googleCalendarUrl(input);
+    const outlook = outlookCalendarUrl(input);
+    expect(google.startsWith("https://calendar.google.com/calendar/render?")).toBe(true);
+    expect(google).toContain("ctz=Europe%2FBudapest");
+    expect(google).toContain("20261222T100000%2F20261222T103000");
+    expect(outlook.startsWith("https://outlook.live.com/calendar/0/deeplink/compose?")).toBe(true);
+    expect(outlook).toContain("startdt=2026-12-22T10%3A00%3A00");
+    const ics = buildConsultationIcs(input, new Date("2026-12-21T10:00:00Z"));
+    expect(ics).toContain("DTSTART;TZID=Europe/Budapest:20261222T100000");
+    expect(ics).toContain("DTEND;TZID=Europe/Budapest:20261222T103000");
+    expect(ics).toContain("SUMMARY:NUBUT Furniture konzultáció - Vadász Márkó");
+    expect(ics).toContain("LOCATION:Online / Telefonos konzultáció (+36 30 695 1205)");
+    expect(ics.includes("\u2014")).toBe(false);
   });
 });
 

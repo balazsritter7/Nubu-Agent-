@@ -91,38 +91,40 @@ const LINE_META: Array<{ id: LineKey; label: string; options: Array<{ id: string
     label: "Korpusz és vasalat",
     options: [
       { id: "alap", label: "Alap vasalat", factor: 1 },
-      { id: "premium", label: "Prémium vasalat", factor: 1.18 },
+      { id: "premium", label: "Prémium Blum vasalat", factor: 1.18 },
     ],
   },
   {
     id: "front",
     label: "Frontfelület",
     options: [
-      { id: "tabla", label: "Táblás front a választott anyagból", factor: 1 },
-      { id: "keretes", label: "Keretes front a választott anyagból", factor: 1.14 },
+      { id: "tabla", label: "Táblás front", factor: 1 },
+      { id: "tolgy", label: "Natúr tölgy furnér", factor: 1.12 },
+      { id: "mdf", label: "Matt festett MDF", factor: 0.96 },
     ],
   },
   {
     id: "extras",
     label: "Munkalap és kiegészítők",
     options: [
-      { id: "teljes", label: "Munkalap és kiegészítők", factor: 1 },
-      { id: "kiegeszito", label: "Csak kiegészítők", factor: 0.62 },
+      { id: "teljes", label: "Munkalap", factor: 1 },
+      { id: "kompakt", label: "Kompakt munkalap", factor: 0.84 },
+      { id: "ko", label: "Kő / kvarc munkalap", factor: 1.28 },
     ],
   },
   {
     id: "survey",
     label: "Felmérés és tervezés",
     options: [
-      { id: "helyszini", label: "Helyszíni felmérés és tervezés", factor: 1 },
-      { id: "terv", label: "Tervezés meglévő felmérés alapján", factor: 0.7 },
+      { id: "helyszini", label: "Helyszíni felmérés", factor: 1 },
+      { id: "latvany", label: "3D látványtervvel", factor: 1.22 },
     ],
   },
   {
     id: "install",
     label: "Szállítás és beépítés",
     options: [
-      { id: "teljes", label: "Szállítás és beépítés", factor: 1 },
+      { id: "teljes", label: "Beépítéssel", factor: 1 },
       { id: "szallitas", label: "Csak szállítás", factor: 0.55 },
     ],
   },

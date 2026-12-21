@@ -242,11 +242,8 @@ function assertPhaseAccess(lead: LeadRecord, journey: JourneyState, phase: Journ
   if (!assessmentComplete(lead)) {
     throw new Error("A kalkulációhoz előbb fejezze be az előminősítést.");
   }
-  if (phase >= 3 && !journey.quoteApproved) {
-    throw new Error("Az utánkövetéshez előbb hagyja jóvá az ajánlatot.");
-  }
-  if (phase === 4 && !journey.booking) {
-    throw new Error("A riporthoz előbb foglaljon konzultációs időpontot.");
+  if (phase === 3 && !journey.quoteApproved) {
+    throw new Error("A naptárhoz előbb hagyja jóvá az ajánlatot.");
   }
 }
 
