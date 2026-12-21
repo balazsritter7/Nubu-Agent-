@@ -1,5 +1,5 @@
 import { sqlBooted as sql } from "./db";
-import { hashToken, newId } from "./ids";
+import { hashToken, newAccessToken, newId } from "./ids";
 import { DEFAULT_SETTINGS } from "./qualification";
 
 export async function seedIfNeeded(): Promise<void> {
@@ -14,7 +14,10 @@ export async function seedIfNeeded(): Promise<void> {
   const existing = await sql<{ count: string | number }>(
     "select count(*)::int as count from leads where is_sample = true",
   );
-  if (Number(existing[0]?.count ?? 0) > 0) return;
+  if (Number(existing[0]?.count ?? 0) > 0) {
+    await rotatePredictableSampleTokens();
+    return;
+  }
 
   const samples = [
     {
@@ -82,7 +85,7 @@ export async function seedIfNeeded(): Promise<void> {
       )`,
       [
         sample.id,
-        hashToken(`sample-${sample.id}`),
+        hashToken(newAccessToken()),
         "mintaadat",
         "local",
         sample.status,
@@ -122,4 +125,17 @@ export async function seedIfNeeded(): Promise<void> {
       "Mintaadat: értesítési naplóbejegyzés, valódi kézbesítés nélkül.",
     ],
   );
+}
+
+async function rotatePredictableSampleTokens(): Promise<void> {
+  const samples = await sql<{ id: string; access_token_hash: string }>(
+    "select id, access_token_hash from leads where is_sample = true",
+  );
+  for (const sample of samples) {
+    if (sample.access_token_hash !== hashToken(`sample-${sample.id}`)) continue;
+    await sql("update leads set access_token_hash = $1 where id = $2", [
+      hashToken(newAccessToken()),
+      sample.id,
+    ]);
+  }
 }

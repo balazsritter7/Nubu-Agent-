@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { INBOUND_FORM_NOTE } from "./copy";
 import { extractEmail, extractPhone, normalizeFurnitureType } from "./extract";
 import {
@@ -148,12 +149,19 @@ export async function ingestWebhookLead(
   return { lead, accessToken };
 }
 
+function tokensMatch(actual: string, expected: string): boolean {
+  const left = Buffer.from(actual);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
 export function webhookAuthorized(request: Request): boolean {
   const expected = process.env.NUBUT_WEBHOOK_TOKEN?.trim() ?? "";
-  if (!expected) return true;
+  if (!expected) return false;
   const header =
     request.headers.get("x-nubut-webhook-token") ||
     request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
     "";
-  return header === expected;
+  return tokensMatch(header, expected);
 }

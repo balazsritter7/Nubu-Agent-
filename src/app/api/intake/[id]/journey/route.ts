@@ -1,4 +1,5 @@
 import { assertLeadAccess } from "@/lib/conversation";
+import { requireOwner } from "@/lib/owner-auth";
 import { bearerToken, error, json } from "@/lib/http";
 import {
   approveQuote,
@@ -57,6 +58,10 @@ export async function POST(
     } else if (body.action === "saveQuote") {
       await saveQuote(id, { lines: body.lines, checklist: body.checklist });
     } else if (body.action === "approveQuote") {
+      const owner = await requireOwner(request);
+      if (owner instanceof Response) {
+        return error("Nincs jogosultság az ajánlat jóváhagyásához.", 401);
+      }
       await approveQuote(id, {
         dimensions: Boolean(body.checklist?.dimensions),
         materials: Boolean(body.checklist?.materials),

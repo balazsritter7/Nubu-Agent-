@@ -3,7 +3,7 @@ import { COMPLETION_QUALIFIED, GREETING, QUESTIONS, SUGGESTED_OPTIONS, containsF
 import { answerQuestion, conversationState, startConversation } from "../src/lib/conversation";
 import { parseBudgetHuf, qualifyLead, DEFAULT_SETTINGS } from "../src/lib/qualification";
 import { validateUpload } from "../src/lib/uploads";
-import { ingestWebhookLead, normalizeInbound } from "../src/lib/webhook";
+import { ingestWebhookLead, normalizeInbound, webhookAuthorized } from "../src/lib/webhook";
 import { listNotifications, getLead } from "../src/lib/leads";
 import { readFileSync } from "node:fs";
 import { defaultQuoteLines, quoteTotals } from "../src/lib/pricing";
@@ -190,6 +190,22 @@ describe("Phase 1 conversation and webhook", () => {
     expect(finished?.budgetRange).toBe("2-4 millió Ft");
     expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
     expect(lead.currentStep).toBe(10);
+  });
+
+  it("rejects the inbound webhook when no token is configured", () => {
+    const previous = process.env.NUBUT_WEBHOOK_TOKEN;
+    delete process.env.NUBUT_WEBHOOK_TOKEN;
+    const request = new Request("http://127.0.0.1/api/webhooks/lead", { method: "POST" });
+    expect(webhookAuthorized(request)).toBe(false);
+    process.env.NUBUT_WEBHOOK_TOKEN = "test-webhook-token";
+    const authorized = new Request("http://127.0.0.1/api/webhooks/lead", {
+      method: "POST",
+      headers: { "x-nubut-webhook-token": "test-webhook-token" },
+    });
+    expect(webhookAuthorized(authorized)).toBe(true);
+    expect(webhookAuthorized(request)).toBe(false);
+    if (previous === undefined) delete process.env.NUBUT_WEBHOOK_TOKEN;
+    else process.env.NUBUT_WEBHOOK_TOKEN = previous;
   });
 
   it("accepts a nubut.hu style webhook payload", async () => {
