@@ -30,12 +30,22 @@ export function normalizeFurnitureType(text: string): string {
   const value = text.toLowerCase();
   if (value.includes("konyha")) return "Konyhabútor";
   if (value.includes("gardrób") || value.includes("gardrob")) return "Gardrób / beépített szekrény";
-  if (value.includes("nappali")) return "Nappali / egyedi bútor";
+  if (value.includes("nappali") || value.includes("fürdő") || value.includes("furdo")) {
+    return "Nappali / fürdőszoba bútor";
+  }
+  if (
+    value.includes("üzleti") ||
+    value.includes("uzleti") ||
+    value.includes("iroda") ||
+    value.includes("irodai")
+  ) {
+    return "Üzleti / irodai enteriőr";
+  }
   if (
     value.includes("lakásberendez") ||
     value.includes("lakasberendez") ||
-    value.includes("enteriőr") ||
-    value.includes("enterior") ||
+    value.includes("teljes lakás") ||
+    value.includes("teljes lakas") ||
     value.includes("teljes")
   ) {
     return "Teljes lakásberendezés";

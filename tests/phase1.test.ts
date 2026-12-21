@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COMPLETION_QUALIFIED, GREETING_AFTER_FORM, QUESTIONS, SUGGESTED_OPTIONS, containsForbiddenDash } from "../src/lib/copy";
-import { answerQuestion, startConversation } from "../src/lib/conversation";
+import { COMPLETION_QUALIFIED, GREETING, QUESTIONS, SUGGESTED_OPTIONS, containsForbiddenDash } from "../src/lib/copy";
+import { answerQuestion, conversationState, startConversation } from "../src/lib/conversation";
 import { parseBudgetHuf, qualifyLead, DEFAULT_SETTINGS } from "../src/lib/qualification";
 import { validateUpload } from "../src/lib/uploads";
 import { ingestWebhookLead, normalizeInbound } from "../src/lib/webhook";
@@ -18,12 +18,13 @@ describe("Phase 1 copy and qualification", () => {
     }
     for (const question of QUESTIONS) {
       expect(containsForbiddenDash(question.prompt)).toBe(false);
-      expect(question.prompt.includes("Ön") || question.prompt.includes("Kérem") || question.prompt.includes("írja") || question.prompt.includes("adja") || question.prompt.includes("Tud") || question.prompt.includes("Milyen") || question.prompt.includes("Hol") || question.prompt.includes("Mekkora") || question.prompt.includes("Mikorra") || question.prompt.includes("Hogyan")).toBe(true);
+      expect(question.prompt.includes("Ön") || question.prompt.includes("Kérem") || question.prompt.includes("írja") || question.prompt.includes("adja") || question.prompt.includes("Tud") || question.prompt.includes("Milyen") || question.prompt.includes("Hol") || question.prompt.includes("Mekkora") || question.prompt.includes("Mikorra") || question.prompt.includes("megkérdezhetem")).toBe(true);
     }
     expect(containsForbiddenDash(COMPLETION_QUALIFIED)).toBe(false);
-    expect(COMPLETION_QUALIFIED).toContain("Vadász Márkó személyesen átnézi");
+    expect(COMPLETION_QUALIFIED).toContain("Vadász Márkó személyesen átnézze");
     expect(COMPLETION_QUALIFIED.toLowerCase()).not.toContain("ft");
-    expect(containsForbiddenDash(GREETING_AFTER_FORM)).toBe(false);
+    expect(containsForbiddenDash(GREETING)).toBe(false);
+    expect(GREETING).toContain("milyen néven szólíthatjuk");
   });
 
   it("parses a stated budget band without inventing a NUBUT price", () => {
@@ -62,6 +63,9 @@ describe("Phase 1 copy and qualification", () => {
 describe("Phase 1 conversation and webhook", () => {
   it("completes the nine-question flow, stores the sheet, and logs a notification", async () => {
     const started = await startConversation({ source: "test", environment: "local" });
+    const opening = await conversationState(started.lead.id);
+    expect(started.lead.currentStep).toBe(1);
+    expect(opening?.messages.some((message) => message.body.includes("milyen néven szólíthatjuk"))).toBe(true);
     const answers = [
       "Kovács Anna",
       "anna@example.com, +36 30 123 4567",
@@ -87,6 +91,34 @@ describe("Phase 1 conversation and webhook", () => {
     expect(lead.currentStep).toBe(10);
   });
 
+  it("starts the chat at the name question and accepts each suggested answer", async () => {
+    const started = await startConversation({ source: "web_chat", environment: "local" });
+    expect(started.lead.currentStep).toBe(1);
+    const answers = [
+      "Kovács Anna",
+      "anna@example.com",
+      SUGGESTED_OPTIONS[3][0].value,
+      SUGGESTED_OPTIONS[4][0].value,
+      SUGGESTED_OPTIONS[5][0].value,
+      SUGGESTED_OPTIONS[6][0].value,
+      SUGGESTED_OPTIONS[7][2].value,
+      SUGGESTED_OPTIONS[8][1].value,
+      SUGGESTED_OPTIONS[9][0].value,
+    ];
+    let lead = started.lead;
+    for (const answer of answers) {
+      lead = await answerQuestion(started.lead.id, answer);
+    }
+    const finished = await getLead(started.lead.id);
+    expect(finished?.contactName).toBe("Kovács Anna");
+    expect(finished?.contactEmail).toBe("anna@example.com");
+    expect(finished?.furnitureType).toBe("Konyhabútor");
+    expect(finished?.location).toBe("Budapest");
+    expect(finished?.plansNote).toBe("Még nincs tervem, csak elképzelésem");
+    expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
+    expect(lead.currentStep).toBe(10);
+  });
+
   it("starts qualification from the callback form with the sheet already filled", async () => {
     const started = await startConversation({
       source: "callback_form",
@@ -108,7 +140,7 @@ describe("Phase 1 conversation and webhook", () => {
       SUGGESTED_OPTIONS[4][0].value,
       SUGGESTED_OPTIONS[5][0].value,
       SUGGESTED_OPTIONS[6][0].value,
-      SUGGESTED_OPTIONS[7][1].value,
+      SUGGESTED_OPTIONS[7][2].value,
       SUGGESTED_OPTIONS[8][1].value,
       SUGGESTED_OPTIONS[9][0].value,
     ];
@@ -119,9 +151,9 @@ describe("Phase 1 conversation and webhook", () => {
     const finished = await getLead(started.lead.id);
     expect(finished?.furnitureType).toBe("Konyhabútor");
     expect(finished?.location).toBe("Budapest");
-    expect(finished?.projectSize).toBe("Egy helyiség, kisebb bútor");
-    expect(finished?.schedule).toBe("3 hónapon belül");
-    expect(finished?.plansNote).toBe("Még nincs tervem");
+    expect(finished?.projectSize).toBe("Egy kisebb bútor (1 helyiség)");
+    expect(finished?.schedule).toBe("1-2 hónapon belül");
+    expect(finished?.plansNote).toBe("Még nincs tervem, csak elképzelésem");
     expect(finished?.budgetRange).toBe("2-4 millió Ft");
     expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
     expect(lead.currentStep).toBe(10);
@@ -158,6 +190,69 @@ describe("Phase 1 conversation and webhook", () => {
     );
     expect(ingested.lead.qualified).toBe(true);
     expect(ingested.lead.status).toBe("notified");
+  });
+
+  it("rejects unrealistic answers and keeps the sheet unchanged", async () => {
+    const started = await startConversation({ source: "test", environment: "local" });
+    const rejectedName = await answerQuestion(started.lead.id, "23");
+    expect(rejectedName.currentStep).toBe(1);
+    expect(rejectedName.contactName).toBeNull();
+
+    await answerQuestion(started.lead.id, "Kovács Anna");
+    const rejectedContact = await answerQuestion(started.lead.id, "asdf");
+    expect(rejectedContact.currentStep).toBe(2);
+    expect(rejectedContact.contactEmail).toBeNull();
+    expect(rejectedContact.contactPhone).toBeNull();
+
+    await answerQuestion(started.lead.id, "anna@example.com");
+    await answerQuestion(started.lead.id, "Konyhabútor");
+    const rejectedLocation = await answerQuestion(started.lead.id, "23");
+    expect(rejectedLocation.currentStep).toBe(4);
+    expect(rejectedLocation.location).toBeNull();
+    const rejectedGibberish = await answerQuestion(started.lead.id, "asdf");
+    expect(rejectedGibberish.currentStep).toBe(4);
+    expect(rejectedGibberish.location).toBeNull();
+
+    const gyor = await answerQuestion(started.lead.id, "gyor");
+    expect(gyor.location).toBe("Győr");
+    expect(gyor.currentStep).toBe(5);
+  });
+
+  it("accepts real towns and advances the qualification", async () => {
+    for (const town of ["Győr", "Budapest", "Nagykovácsi"]) {
+      const started = await startConversation({
+        source: "test",
+        environment: "local",
+        prefill: { name: "Teszt Elek", email: "teszt@example.com", phone: "+36 30 111 2233" },
+      });
+      await answerQuestion(started.lead.id, "Konyhabútor");
+      const updated = await answerQuestion(started.lead.id, town);
+      expect(updated.location).toBe(town);
+      expect(updated.currentStep).toBe(5);
+    }
+  });
+
+  it("does not store invalid webhook values on the project sheet", async () => {
+    const ingested = await ingestWebhookLead(
+      {
+        name: "23",
+        email: "asdf",
+        phone: "12345",
+        furnitureType: "asdf",
+        location: "23",
+        projectSize: "23",
+        schedule: "asdf",
+        budgetRange: "23",
+        frontMaterial: "aaa",
+        source: "nubut.hu",
+      },
+      "local",
+    );
+    expect(ingested.lead.contactName).toBeNull();
+    expect(ingested.lead.contactEmail).toBeNull();
+    expect(ingested.lead.contactPhone).toBeNull();
+    expect(ingested.lead.location).toBeNull();
+    expect(ingested.lead.qualified).toBe(false);
   });
 
   it("ships an importable n8n workflow without quote generation", () => {

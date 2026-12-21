@@ -2,16 +2,13 @@ import {
   COMPLETION_QUALIFIED,
   COMPLETION_REVIEW,
   GREETING,
-  GREETING_AFTER_FORM,
+  GREETING_CONTINUE,
   INBOUND_CHAT_NOTE,
   QUESTIONS,
   REASK,
 } from "./copy";
 import {
   cleanAnswer,
-  extractEmail,
-  extractPhone,
-  looksLikeSkipPlans,
   normalizeFurnitureType,
 } from "./extract";
 import { hashToken, newAccessToken, newId } from "./ids";
@@ -31,6 +28,19 @@ import { phraseAssistantMessage } from "./llm";
 import { dispatchQualifiedNotification } from "./notify";
 import { parseBudgetHuf } from "./qualification";
 import { sheetFromLead } from "./sheet";
+import {
+  validateBudget,
+  validateContact,
+  validateEmail,
+  validateFront,
+  validateFurniture,
+  validateLocation,
+  validateName,
+  validatePhone,
+  validatePlans,
+  validateSchedule,
+  validateSize,
+} from "./validate";
 import type { LeadRecord } from "./types";
 import { getSettings } from "./leads";
 
@@ -60,9 +70,9 @@ export async function startConversation(input: {
   });
   await addMessage(id, "system", inboundNote);
 
-  const name = input.prefill?.name?.trim() ?? "";
-  const email = input.prefill?.email?.trim().toLowerCase() ?? "";
-  const phone = input.prefill?.phone?.trim() ?? "";
+  const name = validateName(input.prefill?.name ?? "") ?? "";
+  const email = validateEmail(input.prefill?.email ?? "") ?? "";
+  const phone = validatePhone(input.prefill?.phone ?? "") ?? "";
   const note = input.prefill?.message?.trim() ?? "";
   if (name || email || phone || note) {
     lead = await updateLeadFields(id, {
@@ -80,12 +90,12 @@ export async function startConversation(input: {
   }
 
   const nextStep = firstOpenStep(lead);
-  const opening = name || email || phone ? GREETING_AFTER_FORM : GREETING;
+  const opening =
+    nextStep === 1
+      ? GREETING
+      : `${GREETING_CONTINUE} ${nextStep <= 9 ? QUESTIONS[nextStep - 1].prompt : ""}`.trim();
   const greeting = await phraseAssistantMessage({
-    fallback:
-      nextStep <= 9
-        ? `${opening} ${QUESTIONS[nextStep - 1].prompt}`
-        : opening,
+    fallback: opening,
   });
   await addMessage(id, "assistant", greeting);
   lead = await updateLeadFields(id, {
@@ -100,7 +110,7 @@ export async function startConversation(input: {
 
 function firstOpenStep(lead: LeadRecord): number {
   if (!lead.contactName) return 1;
-  if (!lead.contactEmail || !lead.contactPhone) return 2;
+  if (!lead.contactEmail && !lead.contactPhone) return 2;
   if (!lead.furnitureType) return 3;
   if (!lead.location) return 4;
   if (!lead.projectSize) return 5;
@@ -184,68 +194,66 @@ async function applyAnswer(
   message: string,
 ): Promise<{ ok: boolean }> {
   if (step === 1) {
-    if (
-      message === "A teljes nevemet beírom" ||
-      message === "Magánszemélyként kérem a visszahívást" ||
-      message === "Cég képviseletében kérem a visszahívást"
-    ) {
-      return { ok: false };
-    }
-    if (message.length < 2) return { ok: false };
-    await updateLeadFields(lead.id, { contactName: message });
+    const name = validateName(message);
+    if (!name) return { ok: false };
+    await updateLeadFields(lead.id, { contactName: name });
     return { ok: true };
   }
   if (step === 2) {
-    const email = extractEmail(message) || lead.contactEmail;
-    const phone = extractPhone(message) || lead.contactPhone;
-    if (!email || !phone) return { ok: false };
-    await updateLeadFields(lead.id, { contactEmail: email, contactPhone: phone });
+    const contact = validateContact(message);
+    if (!contact) return { ok: false };
+    await updateLeadFields(lead.id, {
+      contactEmail: contact.email || lead.contactEmail,
+      contactPhone: contact.phone || lead.contactPhone,
+    });
     return { ok: true };
   }
   if (step === 3) {
-    if (message.length < 2) return { ok: false };
-    await updateLeadFields(lead.id, { furnitureType: normalizeFurnitureType(message) });
+    const furniture = validateFurniture(message);
+    if (!furniture) return { ok: false };
+    await updateLeadFields(lead.id, { furnitureType: normalizeFurnitureType(furniture) });
     return { ok: true };
   }
   if (step === 4) {
-    if (message.length < 2) return { ok: false };
-    await updateLeadFields(lead.id, { location: message });
+    const location = validateLocation(message);
+    if (!location) return { ok: false };
+    await updateLeadFields(lead.id, { location });
     return { ok: true };
   }
   if (step === 5) {
-    if (message.length < 1) return { ok: false };
-    await updateLeadFields(lead.id, { projectSize: message });
+    const size = validateSize(message);
+    if (!size) return { ok: false };
+    await updateLeadFields(lead.id, { projectSize: size });
     return { ok: true };
   }
   if (step === 6) {
-    if (message.length < 2) return { ok: false };
-    await updateLeadFields(lead.id, { schedule: message });
+    const schedule = validateSchedule(message);
+    if (!schedule) return { ok: false };
+    await updateLeadFields(lead.id, { schedule });
     return { ok: true };
   }
   if (step === 7) {
     const uploads = await countUploads(lead.id);
-    if (uploads === 0 && message.includes("Most töltök fel")) return { ok: false };
-    if (uploads === 0 && !looksLikeSkipPlans(message) && message.length < 2) {
-      return { ok: false };
-    }
-    await updateLeadFields(lead.id, {
-      plansNote: uploads > 0 ? `${uploads} feltöltött fájl` : message,
-    });
+    const plans = validatePlans(message, uploads);
+    if (!plans) return { ok: false };
+    await updateLeadFields(lead.id, { plansNote: plans });
     return { ok: true };
   }
   if (step === 8) {
-    if (message.length < 2) return { ok: false };
-    const budget = parseBudgetHuf(message);
+    const budgetRange = validateBudget(message);
+    if (!budgetRange) return { ok: false };
+    const budget = parseBudgetHuf(budgetRange);
     await updateLeadFields(lead.id, {
-      budgetRange: message,
+      budgetRange,
       budgetMinHuf: budget.min,
       budgetMaxHuf: budget.max,
     });
     return { ok: true };
   }
   if (step === 9) {
-    if (message.length < 2) return { ok: false };
-    await updateLeadFields(lead.id, { frontMaterial: message });
+    const front = validateFront(message);
+    if (!front) return { ok: false };
+    await updateLeadFields(lead.id, { frontMaterial: front });
     return { ok: true };
   }
   return { ok: false };

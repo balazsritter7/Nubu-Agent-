@@ -1,14 +1,14 @@
 export const COMPLETION_QUALIFIED =
-  "Köszönjük. A Projekt adatlapját rögzítettük. Vadász Márkó személyesen átnézi a Projekt adatlapot, mielőtt bármilyen árajánlat vagy konzultáció következne. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
+  "Köszönjük. A Projekt adatlapja elkészült, és készen áll arra, hogy Vadász Márkó személyesen átnézze. Árajánlat vagy konzultáció csak ezután következhet. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
 
 export const COMPLETION_REVIEW =
-  "Köszönjük. A megadott adatokat rögzítettük a Projekt adatlapon. Vadász Márkó személyesen átnézi a Projekt adatlapot, mielőtt bármilyen árajánlat vagy konzultáció következne. Az előminősítéshez néhány adat még hiányzik vagy pontosítást kér. Ezt a tulajdonosi átnézés során egyeztetjük. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
+  "Köszönjük. A megadott adatokat rögzítettük a Projekt adatlapon. Vadász Márkó személyesen átnézi a Projekt adatlapot, mielőtt bármilyen árajánlat vagy konzultáció következne. Néhány adat még hiányzik vagy pontosítást kér, ezt az átnézés során egyeztetjük. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
 
 export const GREETING =
-  "Üdvözlöm. A NUBUT Furniture előminősítő asszisztense vagyok. Kilenc rövid kérdéssel összeállítom a Projekt adatlapot. Árat ebben a lépésben nem közlünk.";
+  "Üdvözöljük a NUBUT Furniture-nél. Örömmel segítünk egyedi bútora megtervezésében. Elsőként megkérdezhetem, milyen néven szólíthatjuk?";
 
-export const GREETING_AFTER_FORM =
-  "Üdvözlöm. A megadott adatokat rögzítettük a Projekt adatlapon. A következő kérdésekkel folytatjuk az előminősítést. Árat ebben a lépésben nem közlünk.";
+export const GREETING_CONTINUE =
+  "Üdvözöljük újra. A már megadott adatok szerepelnek a Projekt adatlapon. Folytassuk a következő kérdéssel.";
 
 export const INBOUND_FORM_NOTE =
   "Új érdeklődő érkezett a nubut.hu visszahívás-kérő űrlapjáról.";
@@ -18,64 +18,83 @@ export const INBOUND_CHAT_NOTE = "Új érdeklődői beszélgetés indult.";
 export type SuggestedOption = {
   label: string;
   value: string;
-  action?: "upload";
+  action?: "upload" | "focus";
+  placeholder?: string;
 };
 
 export const SUGGESTED_OPTIONS: Record<number, SuggestedOption[]> = {
   1: [
-    { label: "A teljes nevemet beírom", value: "A teljes nevemet beírom" },
-    { label: "Magánszemélyként kérem a visszahívást", value: "Magánszemélyként kérem a visszahívást" },
-    { label: "Cég képviseletében kérem a visszahívást", value: "Cég képviseletében kérem a visszahívást" },
+    {
+      label: "A nevemet beírom",
+      value: "",
+      action: "focus",
+      placeholder: "Írja meg a nevét",
+    },
+    {
+      label: "Inkább cégnévvel jelentkezem",
+      value: "",
+      action: "focus",
+      placeholder: "Írja meg a cég nevét",
+    },
   ],
   2: [
     {
-      label: "Az e-mail-címet és a telefonszámot beírom",
-      value: "Az e-mail-címet és a telefonszámot beírom",
+      label: "Telefonszámmal",
+      value: "",
+      action: "focus",
+      placeholder: "Írja meg a telefonszámát",
     },
-    { label: "Elsősorban e-mailben kérem a választ", value: "Elsősorban e-mailben kérem a választ" },
-    { label: "Elsősorban telefonon kérem a választ", value: "Elsősorban telefonon kérem a választ" },
+    {
+      label: "E-mail-címmel",
+      value: "",
+      action: "focus",
+      placeholder: "Írja meg az e-mail-címét",
+    },
   ],
   3: [
     { label: "Konyhabútor", value: "Konyhabútor" },
     { label: "Gardrób / beépített szekrény", value: "Gardrób / beépített szekrény" },
-    { label: "Nappali / egyedi bútor", value: "Nappali / egyedi bútor" },
     { label: "Teljes lakásberendezés", value: "Teljes lakásberendezés" },
+    { label: "Nappali / fürdőszoba bútor", value: "Nappali / fürdőszoba bútor" },
+    { label: "Üzleti / irodai enteriőr", value: "Üzleti / irodai enteriőr" },
   ],
   4: [
     { label: "Budapest", value: "Budapest" },
     { label: "Pest vármegye", value: "Pest vármegye" },
-    { label: "Vidék / Balaton", value: "Vidék / Balaton" },
+    { label: "Balaton / Dunántúl", value: "Balaton / Dunántúl" },
+    { label: "Kelet-Magyarország", value: "Kelet-Magyarország" },
     { label: "Külföld", value: "Külföld" },
   ],
   5: [
-    { label: "Egy helyiség, kisebb bútor", value: "Egy helyiség, kisebb bútor" },
-    { label: "Egy teljes helyiség berendezése", value: "Egy teljes helyiség berendezése" },
-    { label: "Több helyiség", value: "Több helyiség" },
-    { label: "Teljes lakás vagy ház", value: "Teljes lakás vagy ház" },
+    { label: "Egy kisebb bútor (1 helyiség)", value: "Egy kisebb bútor (1 helyiség)" },
+    { label: "Közepes projekt (konyha vagy több bútor)", value: "Közepes projekt (konyha vagy több bútor)" },
+    { label: "Teljes lakás / ház berendezése", value: "Teljes lakás / ház berendezése" },
+    { label: "Üzleti / vendéglátó tér", value: "Üzleti / vendéglátó tér" },
   ],
   6: [
-    { label: "3 hónapon belül", value: "3 hónapon belül" },
-    { label: "3-6 hónap", value: "3-6 hónap" },
-    { label: "6-12 hónap", value: "6-12 hónap" },
-    { label: "Még nincs pontos időpont", value: "Még nincs pontos időpont" },
+    { label: "1-2 hónapon belül", value: "1-2 hónapon belül" },
+    { label: "3-6 hónapon belül", value: "3-6 hónapon belül" },
+    { label: "Fél éven túl / tervezés alatt", value: "Fél éven túl / tervezés alatt" },
+    { label: "Még rugalmas", value: "Még rugalmas" },
   ],
   7: [
     { label: "Most töltök fel tervet vagy fotót", value: "Most töltök fel tervet vagy fotót", action: "upload" },
-    { label: "Még nincs tervem", value: "Még nincs tervem" },
-    { label: "A tervet később küldöm", value: "A tervet később küldöm" },
+    { label: "Van már alaprajzom / belsőépítész tervem", value: "Van már alaprajzom / belsőépítész tervem" },
+    { label: "Még nincs tervem, csak elképzelésem", value: "Még nincs tervem, csak elképzelésem" },
   ],
   8: [
     { label: "2 millió Ft alatt", value: "2 millió Ft alatt" },
     { label: "2-4 millió Ft", value: "2-4 millió Ft" },
     { label: "4-8 millió Ft", value: "4-8 millió Ft" },
     { label: "8 millió Ft felett", value: "8 millió Ft felett" },
-    { label: "Még bizonytalan vagyok", value: "Még bizonytalan vagyok" },
+    { label: "Még nincs pontos keretem", value: "Még nincs pontos keretem" },
   ],
   9: [
     { label: "Natúr tölgy / furnér", value: "Natúr tölgy / furnér" },
-    { label: "Festett MDF", value: "Festett MDF" },
     { label: "Diófa", value: "Diófa" },
-    { label: "Még bizonytalan vagyok", value: "Még bizonytalan vagyok" },
+    { label: "Festett matt MDF", value: "Festett matt MDF" },
+    { label: "Kombinált fa és egyszínű front", value: "Kombinált fa és egyszínű front" },
+    { label: "Még bizonytalan vagyok, tanácsot kérek", value: "Még bizonytalan vagyok, tanácsot kérek" },
   ],
 };
 
@@ -83,31 +102,31 @@ export const QUESTIONS = [
   {
     step: 1,
     field: "contactName",
-    prompt: "Hogyan szólíthatjuk meg? Kérem, írja meg a teljes nevét.",
+    prompt: "Elsőként megkérdezhetem, milyen néven szólíthatjuk?",
   },
   {
     step: 2,
     field: "contact",
     prompt:
-      "Milyen e-mail-címen és telefonszámon érhetjük el Önt? Kérem, mindkettőt írja meg.",
+      "Milyen telefonszámon vagy e-mail-címen érhetjük el Önt? Elég az egyik elérhetőség, de mindkettőt is megírhatja.",
   },
   {
     step: 3,
     field: "furnitureType",
     prompt:
-      "Milyen bútort szeretne készíttetni? Például konyha, gardrób, nappali bútor vagy teljes enteriőr.",
+      "Milyen bútort szeretne készíttetni? Választhat a felkínált lehetőségek közül, vagy megírhatja saját szavaival.",
   },
   {
     step: 4,
     field: "location",
     prompt:
-      "Hol található a helyszín, ahová a bútort szánja? Kérem, a települést, és ha tudja, a kerületet vagy a címet is írja meg.",
+      "Hol található a helyszín, ahová a bútort szánja? Kérem, a települést is írja meg, ha tudja.",
   },
   {
     step: 5,
     field: "projectSize",
     prompt:
-      "Mekkora a projekt hozzávetőleges mérete? Megadhat folyómétert, négyzetmétert vagy a helyiség befoglaló méreteit.",
+      "Mekkora a projekt hozzávetőleges mérete? Választhat a lehetőségek közül, vagy megadhat méretet is.",
   },
   {
     step: 6,
@@ -119,7 +138,7 @@ export const QUESTIONS = [
     step: 7,
     field: "plans",
     prompt:
-      "Tud alaprajzot, vázlatot vagy fotót feltölteni a helyszínről? A fájlt a beszélgetés alatt is csatolhatja. Ha most nincs ilyen anyag, írja meg, hogy később küldi.",
+      "Tud alaprajzot, vázlatot vagy fotót feltölteni a helyszínről? A fájlt itt is csatolhatja. Ha most nincs ilyen anyag, azt is megírhatja.",
   },
   {
     step: 8,
@@ -131,20 +150,20 @@ export const QUESTIONS = [
     step: 9,
     field: "frontMaterial",
     prompt:
-      "Milyen frontanyagot, felületet vagy stílust képzel el? Ha van további megjegyzése a projekthez, azt is ide írhatja.",
+      "Milyen frontanyagot, felületet vagy stílust képzel el? Ha bizonytalan, azt is jelezheti.",
   },
 ] as const;
 
 export const REASK: Record<number, string> = {
-  1: "Kérem, írja meg a teljes nevét, hogy a Projekt adatlapon szerepelhessen.",
-  2: "Kérem, adjon meg egy érvényes e-mail-címet és egy telefonszámot.",
-  3: "Kérem, írja meg, milyen bútort szeretne készíttetni.",
-  4: "Kérem, írja meg a helyszínt, legalább a települést.",
-  5: "Kérem, adja meg a projekt hozzávetőleges méretét.",
-  6: "Kérem, írja meg, mikorra szeretné a megvalósítást.",
-  7: "Kérem, töltse fel a tervet, vagy írja meg, hogy később küldi.",
-  8: "Kérem, írja meg a költségkeret hozzávetőleges sávját. Árat nem közlünk, csak az Ön által megadott keretet rögzítjük.",
-  9: "Kérem, írja meg a frontanyagot, a felületet vagy a stílust.",
+  1: "Kérem, valódi nevet vagy cégnevet írjon, például Kovács Anna. Számot vagy értelmetlen szöveget nem tudok rögzíteni.",
+  2: "Kérem, érvényes telefonszámot vagy e-mail-címet írjon. A rövid szám vagy a véletlenszerű szöveg nem elég az elérhetőséghez.",
+  3: "Kérem, válasszon a felkínált bútortípusok közül, vagy írja meg saját szavaival, milyen bútort szeretne.",
+  4: "Kérem, létező települést vagy térséget írjon, például Győr, Budapest vagy Nagykovácsi. Puszta számot vagy kitalált szót nem tudok helyszínként rögzíteni.",
+  5: "Kérem, válasszon a felkínált méretek közül, vagy adjon meg valós méretet, például folyómétert vagy helyiséget.",
+  6: "Kérem, valós ütemezést írjon, például hónapot, évszakot, vagy hogy még rugalmas.",
+  7: "Kérem, töltse fel a tervet vagy a fotót, vagy írja meg, hogy van terve, illetve hogy még nincs.",
+  8: "Kérem, a költségkeret sávját írja meg, például 4-8 millió Ft, vagy hogy még nincs pontos kerete. Árat nem közlünk.",
+  9: "Kérem, valós frontanyagot vagy stílust írjon, például tölgy, dió vagy festett MDF. Ha bizonytalan, azt is jelezheti.",
 };
 
 export function containsForbiddenDash(text: string): boolean {

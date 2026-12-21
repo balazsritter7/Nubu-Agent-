@@ -1,5 +1,16 @@
 import { INBOUND_FORM_NOTE } from "./copy";
 import { extractEmail, extractPhone, normalizeFurnitureType } from "./extract";
+import {
+  validateBudget,
+  validateEmail,
+  validateFront,
+  validateFurniture,
+  validateLocation,
+  validateName,
+  validatePhone,
+  validateSchedule,
+  validateSize,
+} from "./validate";
 import { hashToken, newAccessToken, newId } from "./ids";
 import {
   addMessage,
@@ -80,19 +91,28 @@ export async function ingestWebhookLead(
     inboundNote: INBOUND_FORM_NOTE,
   });
 
-  const budget = data.budget ? parseBudgetHuf(data.budget) : { min: null, max: null };
+  const name = validateName(data.name);
+  const email = validateEmail(data.email);
+  const phone = validatePhone(data.phone);
+  const furniture = data.furniture ? validateFurniture(data.furniture) : null;
+  const location = data.location ? validateLocation(data.location) : null;
+  const size = data.size ? validateSize(data.size) : null;
+  const schedule = data.schedule ? validateSchedule(data.schedule) : null;
+  const budgetRange = data.budget ? validateBudget(data.budget) : null;
+  const front = data.front ? validateFront(data.front) : null;
+  const budget = budgetRange ? parseBudgetHuf(budgetRange) : { min: null, max: null };
   await updateLeadFields(id, {
-    contactName: data.name || null,
-    contactEmail: data.email || null,
-    contactPhone: data.phone || null,
-    furnitureType: data.furniture ? normalizeFurnitureType(data.furniture) : null,
-    location: data.location || null,
-    projectSize: data.size || null,
-    schedule: data.schedule || null,
-    budgetRange: data.budget || null,
+    contactName: name,
+    contactEmail: email,
+    contactPhone: phone,
+    furnitureType: furniture ? normalizeFurnitureType(furniture) : null,
+    location,
+    projectSize: size,
+    schedule,
+    budgetRange,
     budgetMinHuf: budget.min,
     budgetMaxHuf: budget.max,
-    frontMaterial: data.front || null,
+    frontMaterial: front,
     notes: data.notes || null,
     currentStep: 0,
     status: "qualifying",
