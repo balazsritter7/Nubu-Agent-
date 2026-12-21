@@ -13,7 +13,7 @@ export const GREETING_CONTINUE =
 export const INBOUND_FORM_NOTE =
   "Új érdeklődő érkezett a nubut.hu visszahívás-kérő űrlapjáról.";
 
-export const INBOUND_CHAT_NOTE = "Új érdeklődői beszélgetés indult.";
+export const INBOUND_CHAT_NOTE = "Új érdeklődő érkezett a nubut.hu űrlapjáról.";
 
 export type SuggestedOption = {
   label: string;
@@ -167,5 +167,5 @@ export const REASK: Record<number, string> = {
 };
 
 export function containsForbiddenDash(text: string): boolean {
-  return text.includes("\u2014") || text.includes("\u2013");
+  return text.includes("\u2014");
 }

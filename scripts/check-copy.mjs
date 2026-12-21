@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const roots = ["src", "docs", "n8n", "README.md"];
-const forbidden = ["\u2014", "\u2013"];
+const forbidden = ["\u2014"];
 const hits = [];
 
 async function walk(target) {

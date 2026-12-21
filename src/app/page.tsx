@@ -4,6 +4,21 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SUGGESTED_OPTIONS } from "@/lib/copy";
 import { formatHuf, quoteTotals, type QuoteLine, type QuoteOption } from "@/lib/pricing";
+import {
+  ArrowIcon,
+  CalendarIcon,
+  ChatIcon,
+  ClockIcon,
+  CoinsIcon,
+  LayersIcon,
+  PersonIcon,
+  PhoneIcon,
+  PinIcon,
+  RulerIcon,
+  SofaIcon,
+  SwatchIcon,
+  UserIcon,
+} from "@/components/icons";
 
 type Sheet = {
   status: string;
@@ -94,31 +109,31 @@ const SHEET_ROWS: Array<[keyof Sheet, string]> = [
   ["frontMaterial", "Frontanyag"],
 ];
 
-const SUMMARY_ROWS = SHEET_ROWS;
+const SUMMARY_ROWS = SHEET_ROWS.filter(([key]) => key !== "status");
+
+const SHEET_ICONS: Record<string, typeof PersonIcon> = {
+  name: PersonIcon,
+  contact: PhoneIcon,
+  furnitureType: SofaIcon,
+  location: PinIcon,
+  projectSize: LayersIcon,
+  schedule: CalendarIcon,
+  plans: RulerIcon,
+  budgetRange: CoinsIcon,
+  frontMaterial: SwatchIcon,
+};
 
 const EMPTY_SHEET: Sheet = {
   status: "Várakozás érdeklődőre",
-  name: "-",
-  contact: "-",
-  furnitureType: "-",
-  location: "-",
-  projectSize: "-",
-  schedule: "-",
-  plans: "-",
-  budgetRange: "-",
-  frontMaterial: "-",
-};
-
-const PLACEHOLDERS: Record<number, string> = {
-  1: "Írja meg a nevét",
-  2: "Telefonszám vagy e-mail-cím",
-  3: "Írja meg, milyen bútort szeretne",
-  4: "Írja meg a helyszínt",
-  5: "Írja meg a projekt méretét",
-  6: "Írja meg az ütemezést",
-  7: "Írja meg a tervekkel kapcsolatos választ",
-  8: "Írja meg a költségkeret sávját",
-  9: "Írja meg a frontanyagot vagy a stílust",
+  name: "\u2013",
+  contact: "\u2013",
+  furnitureType: "\u2013",
+  location: "\u2013",
+  projectSize: "\u2013",
+  schedule: "\u2013",
+  plans: "\u2013",
+  budgetRange: "\u2013",
+  frontMaterial: "\u2013",
 };
 
 const PHASES: Array<{ id: Phase; label: string }> = [
@@ -139,21 +154,25 @@ const STATUS_TEXT: Record<string, string> = {
   archived: "Archivált",
 };
 
-const PHASE_COPY: Record<Phase, { title: string; lead: string }> = {
+const PHASE_COPY: Record<Phase, { before: string; accent: string; lead: string }> = {
   1: {
-    title: "Érdeklődőkezelés és előminősítés",
-    lead: "Az asszisztens kérdésről kérdésre végigvezeti az előminősítést. A válaszok a Projekt adatlapon jelennek meg.",
+    before: "Érdeklődőkezelés és ",
+    accent: "előminősítés",
+    lead: "Próbálja ki a beszélgetést érdeklődőként. A kitöltött projektadatlapot Vadász Márkó e-mailben kapja meg.",
   },
   2: {
-    title: "Kalkuláció és ajánlat",
+    before: "Kalkuláció és ",
+    accent: "ajánlat",
     lead: "A tételek a strukturált ártáblából készülnek. Az ajánlat csak Vadász Márkó jóváhagyása után léphet tovább.",
   },
   3: {
-    title: "Utánkövetés és naptár",
+    before: "Utánkövetés és ",
+    accent: "naptár",
     lead: "Az utánkövetési levelek az aktív érdeklődő nevére és bútortípusára készülnek. A konzultáció 30 perces.",
   },
   4: {
-    title: "Riport",
+    before: "Tulajdonosi ",
+    accent: "riport",
     lead: "A mutatók az imént végigvitt érdeklődőt és a Mintaadat sorokat mutatják.",
   },
 };
@@ -166,7 +185,7 @@ export default function HomePage() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [placeholder, setPlaceholder] = useState("Írja meg a válaszát");
+  const [placeholder, setPlaceholder] = useState("Írja meg a választ...");
   const [lines, setLines] = useState<QuoteLine[]>([]);
   const [checklist, setChecklist] = useState<Checklist>({
     dimensions: false,
@@ -224,7 +243,7 @@ export default function HomePage() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             source: "web_chat",
-            inboundNote: "Új érdeklődői beszélgetés indult.",
+            inboundNote: "Új érdeklődő érkezett a nubut.hu űrlapjáról.",
           }),
         });
         const data = (await response.json()) as IntakeState & {
@@ -264,10 +283,13 @@ export default function HomePage() {
   const complete = Boolean(state?.assessmentComplete || flow?.assessmentComplete);
   const totals = lines.length > 0 ? quoteTotals(lines) : flow?.totals;
   const checklistReady = checklist.dimensions && checklist.materials && checklist.deadline;
+  const stepNumber = finished ? 9 : Math.min(Math.max(question ?? 1, 1), 9);
+  const progress = Math.round((stepNumber / 9) * 100);
+  const lastAssistantId = [...(state?.messages ?? [])].reverse().find((message) => message.role === "assistant")?.id;
 
   useEffect(() => {
     if (!question || finished || phase !== 1) return;
-    setPlaceholder(PLACEHOLDERS[question] ?? "Írja meg a válaszát");
+    setPlaceholder("Írja meg a választ...");
     inputRef.current?.focus();
   }, [question, finished, state?.lead.id, phase]);
 
@@ -277,7 +299,7 @@ export default function HomePage() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         source: "web_chat",
-        inboundNote: "Új érdeklődői beszélgetés indult.",
+        inboundNote: "Új érdeklődő érkezett a nubut.hu űrlapjáról.",
       }),
     });
     const data = (await response.json()) as IntakeState & { error?: string; accessToken?: string };
@@ -512,14 +534,12 @@ export default function HomePage() {
   }
 
   return (
-    <main className="page">
-      <div className="brand-row">
-        <div className="brand">NUBUT Furniture</div>
-        <Link className="brand-link" href="/tulajdonos">
-          Tulajdonosi nézet
-        </Link>
+    <>
+    <header className="topbar">
+      <div className="wordmark" aria-label="nubut furniture">
+        <strong>nubut.</strong>
+        <span>f u r n i t u r e</span>
       </div>
-
       <nav className="phase-nav" aria-label="Fázisok">
         {PHASES.map((item) => (
           <button
@@ -532,43 +552,53 @@ export default function HomePage() {
           </button>
         ))}
       </nav>
-
-      <h1>{PHASE_COPY[phase].title}</h1>
+      <Link className="owner-link" href="/tulajdonos">
+        <UserIcon />
+        Tulajdonosi nézet
+      </Link>
+    </header>
+    <main className="page">
+      <h1>
+        {PHASE_COPY[phase].before}
+        <em>{PHASE_COPY[phase].accent}</em>
+      </h1>
       <p className="lead">{PHASE_COPY[phase].lead}</p>
 
       {phase === 1 ? (
         <section className="workspace">
           <article className="card chat-card">
-            <header className="card-head">
-              <h2>NUBUT Asszisztens</h2>
-              <p>Kérdésről kérdésre végigvezetjük az előminősítést.</p>
+            <header className="card-head chat-head">
+              <div>
+                <h2>NUBUT Asszisztens</h2>
+                <p>Visszahívási kérés feldolgozása</p>
+              </div>
+              <span className="step-count">{stepNumber} / 9</span>
             </header>
+            <div className="progress" aria-hidden="true">
+              <i style={{ width: `${progress}%` }} />
+            </div>
             <div className="chat-log" ref={logRef}>
               {(state?.messages ?? []).map((message) =>
                 message.role === "system" ? (
                   <p className="system-note" key={message.id}>
+                    <ClockIcon />
                     {message.body}
                   </p>
+                ) : message.role === "assistant" ? (
+                  <div className="assistant-row" key={message.id}>
+                    <span className="avatar">
+                      <ChatIcon />
+                    </span>
+                    <div className={`bubble assistant${message.id === lastAssistantId ? " current" : ""}`}>
+                      {message.body}
+                    </div>
+                  </div>
                 ) : (
-                  <div className={`bubble ${message.role}`} key={message.id}>
+                  <div className="bubble user" key={message.id}>
                     {message.body}
                   </div>
                 ),
               )}
-              {busy ? (
-                <div className="typing" aria-label="Az asszisztens ír">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-              ) : null}
-              {!state && !busy && error ? (
-                <button className="btn" type="button" onClick={() => void restart()}>
-                  Beszélgetés indítása
-                </button>
-              ) : null}
-            </div>
-            <form className="composer" onSubmit={onSubmit}>
               {options.length > 0 ? (
                 <div className="quick">
                   {options.map((option) => (
@@ -582,7 +612,7 @@ export default function HomePage() {
                           return;
                         }
                         if (option.action === "focus") {
-                          setPlaceholder(option.placeholder || "Írja meg a válaszát");
+                          setPlaceholder(option.placeholder || "Írja meg a választ...");
                           inputRef.current?.focus();
                           return;
                         }
@@ -594,6 +624,21 @@ export default function HomePage() {
                   ))}
                 </div>
               ) : null}
+              {busy ? (
+                <div className="typing" aria-label="Az asszisztens ír">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              ) : null}
+              {!state && !busy && error ? (
+                <button className="btn" type="button" onClick={() => void restart()}>
+                  Beszélgetés indítása
+                  <ArrowIcon />
+                </button>
+              ) : null}
+            </div>
+            <form className="composer" onSubmit={onSubmit}>
               {!finished && (question === 7 || (state?.uploads.length ?? 0) > 0) ? (
                 <label className="upload-box">
                   Alaprajz, vázlat vagy fotó feltöltése. PDF, JPG, PNG vagy WEBP, legfeljebb 8 MB.
@@ -615,11 +660,13 @@ export default function HomePage() {
                 />
                 <button className="btn" type="submit" disabled={busy || finished || !state || !draft.trim()}>
                   Küldés
+                  <ArrowIcon />
                 </button>
               </div>
               {complete ? (
                 <button className="btn" type="button" disabled={busy} onClick={() => void openPhase(2)}>
                   Tovább a kalkulációhoz és ajánlathoz
+                  <ArrowIcon />
                 </button>
               ) : null}
               {finished ? (
@@ -631,18 +678,27 @@ export default function HomePage() {
             </form>
           </article>
 
-          <aside className="card">
-            <header className="card-head">
-              <h2>Projekt adatlap</h2>
-              <p>Ezt kapja meg Vadász Márkó e-mailben, nyers megkeresés helyett.</p>
+          <aside className="card sheet-card">
+            <header className="card-head sheet-head">
+              <h2>Projektadatlap</h2>
+              <span className="status-pill">
+                <i />
+                {sheet.status}
+              </span>
             </header>
             <dl className="sheet">
-              {SHEET_ROWS.map(([key, label]) => (
-                <div className="sheet-row" key={key}>
-                  <dt>{label}</dt>
-                  <dd>{sheet[key]}</dd>
-                </div>
-              ))}
+              {SUMMARY_ROWS.map(([key, label]) => {
+                const Icon = SHEET_ICONS[key];
+                return (
+                  <div className="sheet-row" key={key}>
+                    <dt>
+                      {Icon ? <Icon /> : null}
+                      {label}
+                    </dt>
+                    <dd className={sheet[key] === "\u2013" || sheet[key] === "-" ? "empty" : ""}>{sheet[key]}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </aside>
         </section>
@@ -661,9 +717,15 @@ export default function HomePage() {
       {phase === 2 && complete ? (
         <section className="stack">
           <article className="card summary-card">
-            <header className="card-head">
-              <h2>Projekt adatlap</h2>
-              <p>Az előminősítésből átvett adatok.</p>
+            <header className="card-head sheet-head">
+              <div>
+                <h2>Projektadatlap</h2>
+                <p>Az előminősítésből átvett adatok.</p>
+              </div>
+              <span className="status-pill">
+                <i />
+                {sheet.status}
+              </span>
             </header>
             <dl className="sheet summary-sheet">
               {SUMMARY_ROWS.map(([key, label]) => (
@@ -699,8 +761,8 @@ export default function HomePage() {
                     <tbody>
                       {lines.map((line) => (
                         <tr key={line.id}>
-                          <td>{line.label}</td>
-                          <td>
+                          <td data-label="Tétel">{line.label}</td>
+                          <td data-label="Választék">
                             <select
                               value={line.optionId}
                               disabled={busy || flow?.journey.quoteApproved}
@@ -713,7 +775,7 @@ export default function HomePage() {
                               ))}
                             </select>
                           </td>
-                          <td>
+                          <td data-label="Mennyiség">
                             <input
                               type="number"
                               min={1}
@@ -725,8 +787,8 @@ export default function HomePage() {
                               }
                             />
                           </td>
-                          <td>{formatHuf(line.unitNetHuf)}</td>
-                          <td>{formatHuf(line.quantity * line.unitNetHuf)}</td>
+                          <td data-label="Nettó egységár">{formatHuf(line.unitNetHuf)}</td>
+                          <td data-label="Nettó összesen">{formatHuf(line.quantity * line.unitNetHuf)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -813,6 +875,7 @@ export default function HomePage() {
                 </fieldset>
                 <button className="btn" type="button" disabled={busy || !checklistReady} onClick={() => void approve()}>
                   Ajánlat jóváhagyása és tovább a 3. lépésre
+                  <ArrowIcon />
                 </button>
                 {!checklistReady ? (
                   <p className="muted">A gomb a három ellenőrzési pont bejelölése után válik aktívvá.</p>
@@ -904,6 +967,7 @@ export default function HomePage() {
                 </div>
                 <button className="btn" type="button" disabled={busy} onClick={() => void book()}>
                   Időpont lefoglalása és tovább a 4. Riportra
+                  <ArrowIcon />
                 </button>
                 {error ? <p className="muted">{error}</p> : null}
               </div>
@@ -1007,6 +1071,7 @@ export default function HomePage() {
                   ))}
                   <button className="btn" type="button" disabled={busy} onClick={() => void restart()}>
                     Új érdeklődés indítása
+                    <ArrowIcon />
                   </button>
                 </div>
               </aside>
@@ -1025,5 +1090,6 @@ export default function HomePage() {
 
       {phase !== 1 && error && complete ? <p className="footer-note">{error}</p> : null}
     </main>
+    </>
   );
 }

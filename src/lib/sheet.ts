@@ -3,7 +3,7 @@ import { STATUS_LABEL } from "./types";
 
 export function displayOrDash(value: string | null | undefined): string {
   const text = value?.trim() ?? "";
-  return text === "" ? "-" : text;
+  return text === "" ? "\u2013" : text;
 }
 
 export function sheetFromLead(
@@ -13,19 +13,19 @@ export function sheetFromLead(
 ): ProjectSheet {
   const contactParts = [lead.contactEmail, lead.contactPhone].filter(Boolean);
   const planNames = uploads.map((item) => item.originalName);
-  let plans = "-";
+  let plans = "\u2013";
   if (planNames.length > 0) plans = planNames.join(", ");
   else if (lead.plansNote) plans = lead.plansNote;
 
   return {
     status: STATUS_LABEL[lead.status],
     name: displayOrDash(lead.contactName),
-    contact: contactParts.length > 0 ? contactParts.join(", ") : "-",
+    contact: contactParts.length > 0 ? contactParts.join(", ") : "\u2013",
     furnitureType: displayOrDash(lead.furnitureType),
     location: displayOrDash(lead.location),
     projectSize: displayOrDash(lead.projectSize),
     schedule: displayOrDash(lead.schedule),
-    plans: uploadCount > 0 || lead.plansNote ? plans : "-",
+    plans: uploadCount > 0 || lead.plansNote ? plans : "\u2013",
     budgetRange: displayOrDash(lead.budgetRange),
     frontMaterial: displayOrDash(
       lead.notes && lead.frontMaterial
