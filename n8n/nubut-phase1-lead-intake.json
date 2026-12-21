@@ -1,0 +1,322 @@
+{
+  "name": "NUBUT Phase 1 lead intake",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "NUBUT Phase 1. Lead fogadás és előminősítés.\nÁrajánlat ebben a workflow-ban nincs.\nMinden minősített leadet Vadász Márkó néz át, mielőtt bármilyen ajánlat vagy konzultáció következne.\nHitelesítő adatok: [kitöltendő] Gmail, Google Drive, Google Sheets, OpenAI, NUBUT webhook token.",
+        "height": 280,
+        "width": 420
+      },
+      "id": "note-overview",
+      "name": "Áttekintés",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-520, 80]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nubut-lead",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-form",
+      "name": "nubut.hu űrlap webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 80],
+      "webhookId": "nubut-phase1-form"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [{ "mode": "everyMinute" }]
+        },
+        "filters": {
+          "labelIds": ["INBOX"],
+          "q": "is:unread"
+        }
+      },
+      "id": "gmail-trigger",
+      "name": "Céges e-mail trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [0, 320],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "KITOLTENDO",
+          "name": "NUBUT Gmail [kitöltendő]"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.body ?? $json;\nconst text = [raw.message, raw.text, raw.snippet, raw.subject, raw.uzenet, raw.üzenet].filter(Boolean).join('\\n');\nreturn [{\n  json: {\n    source: raw.source || (raw.from ? 'email' : 'nubut.hu'),\n    name: raw.name || raw.nev || raw.név || raw.contactName || '',\n    email: raw.email || raw['e-mail'] || raw.contactEmail || '',\n    phone: raw.phone || raw.telefon || raw.contactPhone || '',\n    furnitureType: raw.furnitureType || raw.butor || raw.bútor || '',\n    location: raw.location || raw.helyszin || raw.helyszín || '',\n    projectSize: raw.projectSize || raw.meret || raw.méret || '',\n    schedule: raw.schedule || raw.hatarido || raw.határidő || '',\n    budgetRange: raw.budgetRange || raw.koltsegkeret || raw.költségkeret || '',\n    frontMaterial: raw.frontMaterial || raw.frontanyag || raw.anyag || '',\n    notes: raw.notes || text || '',\n    receivedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "normalize",
+      "name": "Bejövő adat normalizálása",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{$env.OPENAI_API_KEY}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0, messages: [ { role: 'system', content: 'Magyar, magázódó előminősítő vagy. Csak JSON-t adj vissza ezekkel a kulcsokkal: name, email, phone, furnitureType, location, projectSize, schedule, budgetRange, frontMaterial, notes. Árat soha ne írj, ajánlatot ne készíts. Ha egy mező hiányzik, üres string legyen.' }, { role: 'user', content: JSON.stringify($json) } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "ai-extract",
+      "name": "Magyar AI strukturált kinyerés",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 80],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inbound = $('Bejövő adat normalizálása').item.json;\nlet extracted = {};\ntry {\n  const content = $json.choices?.[0]?.message?.content || '';\n  extracted = JSON.parse(content);\n} catch (error) {\n  extracted = {};\n}\nconst merged = {\n  source: inbound.source,\n  name: extracted.name || inbound.name,\n  email: extracted.email || inbound.email,\n  phone: extracted.phone || inbound.phone,\n  furnitureType: extracted.furnitureType || inbound.furnitureType,\n  location: extracted.location || inbound.location,\n  projectSize: extracted.projectSize || inbound.projectSize,\n  schedule: extracted.schedule || inbound.schedule,\n  budgetRange: extracted.budgetRange || inbound.budgetRange,\n  frontMaterial: extracted.frontMaterial || inbound.frontMaterial,\n  notes: extracted.notes || inbound.notes,\n  receivedAt: inbound.receivedAt\n};\nconst required = ['name','email','phone','furnitureType','location','projectSize','schedule','budgetRange','frontMaterial'];\nmerged.complete = required.every((key) => String(merged[key] || '').trim() !== '');\nmerged.humanReviewRequired = true;\nmerged.quoteAllowed = false;\nreturn [{ json: merged }];"
+      },
+      "id": "merge-extract",
+      "name": "Előminősítés és emberi ellenőrzési pont",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 200]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "=NUBUT/{{$json.name || 'nev-nelkul'}}-{{$json.receivedAt}}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "options": {}
+      },
+      "id": "drive-folder",
+      "name": "Google Drive mappa",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1040, 80],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "KITOLTENDO",
+          "name": "NUBUT Drive [kitöltendő]"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.NUBUT_APP_URL || 'http://127.0.0.1:43123'}}/api/webhooks/lead",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "x-nubut-webhook-token", "value": "={{$env.NUBUT_WEBHOOK_TOKEN}}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Előminősítés és emberi ellenőrzési pont').item.json) }}",
+        "options": {}
+      },
+      "id": "projektlap-api",
+      "name": "Projekt adatlap API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 280]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "KITOLTENDO_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Projekt adatlap"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Azonosító": "={{$json.id}}",
+            "Státusz": "={{$json.status}}",
+            "Név": "={{$json.sheet.name}}",
+            "Elérhetőség": "={{$json.sheet.contact}}",
+            "Bútor típusa": "={{$json.sheet.furnitureType}}",
+            "Helyszín": "={{$json.sheet.location}}",
+            "Projekt mérete": "={{$json.sheet.projectSize}}",
+            "Ütemezés": "={{$json.sheet.schedule}}",
+            "Tervek": "={{$json.sheet.plans}}",
+            "Költségkeret": "={{$json.sheet.budgetRange}}",
+            "Frontanyag": "={{$json.sheet.frontMaterial}}"
+          }
+        },
+        "options": {}
+      },
+      "id": "sheets-upsert",
+      "name": "Google Sheets upsert",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1300, 280],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KITOLTENDO",
+          "name": "NUBUT Sheets [kitöltendő]"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$('Projekt adatlap API').item.json.qualified}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-qualified",
+      "name": "Minősített?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1560, 280]
+    },
+    {
+      "parameters": {
+        "sendTo": "vadaszmarko@nubut.hu",
+        "subject": "=NUBUT minősített érdeklődő: {{$('Projekt adatlap API').item.json.sheet.name}}",
+        "message": "=Új minősített érdeklődő érkezett.\\n\\nNév: {{$('Projekt adatlap API').item.json.sheet.name}}\\nElérhetőség: {{$('Projekt adatlap API').item.json.sheet.contact}}\\nBútor típusa: {{$('Projekt adatlap API').item.json.sheet.furnitureType}}\\nHelyszín: {{$('Projekt adatlap API').item.json.sheet.location}}\\nProjekt mérete: {{$('Projekt adatlap API').item.json.sheet.projectSize}}\\nÜtemezés: {{$('Projekt adatlap API').item.json.sheet.schedule}}\\nTervek: {{$('Projekt adatlap API').item.json.sheet.plans}}\\nKöltségkeret: {{$('Projekt adatlap API').item.json.sheet.budgetRange}}\\nFrontanyag: {{$('Projekt adatlap API').item.json.sheet.frontMaterial}}\\n\\nKérem, személyesen nézze át a Projekt adatlapot. Ebben a fázisban árajánlat nem készül.",
+        "options": {}
+      },
+      "id": "notify-owner",
+      "name": "Értesítés Márkónak",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1820, 180],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "KITOLTENDO",
+          "name": "NUBUT Gmail [kitöltendő]"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "Emberi ellenőrzési pont.\nHa a lead nem minősített, Márkó a tulajdonosi nézetben dönt.\nÁrajánlat, kalkuláció és ügyfélnek szóló áras üzenet tilos.",
+        "height": 200,
+        "width": 320
+      },
+      "id": "note-hitl",
+      "name": "Emberi ellenőrzés",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1560, 480]
+    },
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Hiba trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 560]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { kind: 'n8n_error', message: $json.execution?.error?.message || 'Ismeretlen n8n hiba', at: new Date().toISOString(), quoteAllowed: false } }];"
+      },
+      "id": "error-log",
+      "name": "Hibanapló",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 560]
+    },
+    {
+      "parameters": {
+        "sendTo": "vadaszmarko@nubut.hu",
+        "subject": "NUBUT Phase 1 workflow hiba",
+        "message": "=A lead fogadó workflow hibára futott.\\n\\n{{$json.message}}\\n\\nA leadet a tulajdonosi nézetben kell ellenőrizni. Árajánlat nem készült.",
+        "options": {}
+      },
+      "id": "error-mail",
+      "name": "Hibajelzés Márkónak",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [520, 560],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "KITOLTENDO",
+          "name": "NUBUT Gmail [kitöltendő]"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "nubut.hu űrlap webhook": {
+      "main": [[{ "node": "Bejövő adat normalizálása", "type": "main", "index": 0 }]]
+    },
+    "Céges e-mail trigger": {
+      "main": [[{ "node": "Bejövő adat normalizálása", "type": "main", "index": 0 }]]
+    },
+    "Bejövő adat normalizálása": {
+      "main": [[{ "node": "Magyar AI strukturált kinyerés", "type": "main", "index": 0 }]]
+    },
+    "Magyar AI strukturált kinyerés": {
+      "main": [[{ "node": "Előminősítés és emberi ellenőrzési pont", "type": "main", "index": 0 }]]
+    },
+    "Előminősítés és emberi ellenőrzési pont": {
+      "main": [[
+        { "node": "Google Drive mappa", "type": "main", "index": 0 },
+        { "node": "Projekt adatlap API", "type": "main", "index": 0 }
+      ]]
+    },
+    "Projekt adatlap API": {
+      "main": [[{ "node": "Google Sheets upsert", "type": "main", "index": 0 }]]
+    },
+    "Google Sheets upsert": {
+      "main": [[{ "node": "Minősített?", "type": "main", "index": 0 }]]
+    },
+    "Minősített?": {
+      "main": [
+        [{ "node": "Értesítés Márkónak", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Hiba trigger": {
+      "main": [[{ "node": "Hibanapló", "type": "main", "index": 0 }]]
+    },
+    "Hibanapló": {
+      "main": [[{ "node": "Hibajelzés Márkónak", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {},
+  "tags": [{ "name": "nubut-phase1" }]
+}

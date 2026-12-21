@@ -1,0 +1,33 @@
+{
+  "name": "nubut-phase1",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 43123",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "next start --port 43123",
+    "lint": "eslint",
+    "test": "vitest run",
+    "check:copy": "node scripts/check-copy.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "next": "15.5.9",
+    "nodemailer": "^10.6.10",
+    "pg": "^8.23.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.9",
+    "typescript": "^5",
+    "vitest": "^3.2.4"
+  }
+}
