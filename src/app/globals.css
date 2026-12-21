@@ -80,7 +80,7 @@ select {
   color: var(--muted);
 }
 
-.owner-link,
+.contact-link,
 .brand-link {
   display: inline-flex;
   align-items: center;
@@ -88,9 +88,10 @@ select {
   color: var(--muted);
   font-size: 14px;
   padding-bottom: 14px;
+  white-space: nowrap;
 }
 
-.owner-link svg,
+.contact-link svg,
 .brand-link svg {
   width: 18px;
   height: 18px;

@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { SUGGESTED_OPTIONS } from "@/lib/copy";
 import { formatHuf, quoteTotals, type QuoteLine, type QuoteOption } from "@/lib/pricing";
 import { parseBudgetHuf } from "@/lib/qualification";
@@ -30,7 +29,6 @@ import {
   RulerIcon,
   SofaIcon,
   SwatchIcon,
-  UserIcon,
 } from "@/components/icons";
 
 type Sheet = {
@@ -626,10 +624,10 @@ export default function HomePage() {
           </button>
         ))}
       </nav>
-      <Link className="owner-link" href="/tulajdonos">
-        <UserIcon />
-        Tulajdonosi nézet
-      </Link>
+      <a className="contact-link" href="tel:+36306951205">
+        <PhoneIcon />
+        +36 30 695 1205
+      </a>
     </header>
     <main className="page">
       {phase !== 3 && phase !== 4 ? (

@@ -114,12 +114,20 @@ async function run(viewport, prefix) {
   if (await page.getByText("Mintaadat").count()) {
     throw new Error(`${prefix}: owner sample rows are still on the customer report`);
   }
-  await page.getByRole("link", { name: "Tulajdonosi nézet" }).waitFor();
+  if (await page.getByText("Tulajdonosi nézet").count()) {
+    throw new Error(`${prefix}: owner view is still visible`);
+  }
+  await page.getByRole("link", { name: "+36 30 695 1205" }).waitFor();
   await page.screenshot({ path: `${out}/${prefix}-04-report.png`, fullPage: true });
 
   const body = await page.locator("body").innerText();
   if (body.includes("\u2014") || body.includes("\u2013")) {
     throw new Error(`${prefix}: forbidden dash on page`);
+  }
+  await page.goto(`${base}/tulajdonos`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "1. Előminősítés" }).waitFor();
+  if (await page.getByText("Tulajdonosi nézet").count()) {
+    throw new Error(`${prefix}: owner dashboard is still reachable`);
   }
   if (errors.length) throw new Error(`${prefix}: ${errors.join(" | ")}`);
 
