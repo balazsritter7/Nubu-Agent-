@@ -6,6 +6,8 @@ import { validateUpload } from "../src/lib/uploads";
 import { ingestWebhookLead, normalizeInbound } from "../src/lib/webhook";
 import { listNotifications, getLead } from "../src/lib/leads";
 import { readFileSync } from "node:fs";
+import { defaultQuoteLines, quoteTotals } from "../src/lib/pricing";
+import { approveQuote, bookConsultation, journeyPayload, saveQuote } from "../src/lib/journey";
 
 describe("Phase 1 copy and qualification", () => {
   it("keeps the nine formal questions and never uses an em dash", () => {
@@ -21,7 +23,8 @@ describe("Phase 1 copy and qualification", () => {
       expect(question.prompt.includes("Ön") || question.prompt.includes("Kérem") || question.prompt.includes("írja") || question.prompt.includes("adja") || question.prompt.includes("Tud") || question.prompt.includes("Milyen") || question.prompt.includes("Hol") || question.prompt.includes("Mekkora") || question.prompt.includes("Mikorra") || question.prompt.includes("megkérdezhetem")).toBe(true);
     }
     expect(containsForbiddenDash(COMPLETION_QUALIFIED)).toBe(false);
-    expect(COMPLETION_QUALIFIED).toContain("Vadász Márkó személyesen átnézze");
+    expect(COMPLETION_QUALIFIED).toContain("Előminősítve");
+    expect(COMPLETION_QUALIFIED).toContain("Vadász Márkó");
     expect(COMPLETION_QUALIFIED.toLowerCase()).not.toContain("ft");
     expect(containsForbiddenDash(GREETING)).toBe(false);
     expect(GREETING).toContain("milyen néven szólíthatjuk");
@@ -85,7 +88,7 @@ describe("Phase 1 conversation and webhook", () => {
     expect(stored?.contactName).toBe("Kovács Anna");
     expect(stored?.furnitureType).toBe("Konyhabútor");
     expect(stored?.qualified).toBe(true);
-    expect(stored?.status).toBe("notified");
+    expect(stored?.status).toBe("prequalified");
     const notifications = await listNotifications(started.lead.id);
     expect(notifications.length).toBeGreaterThan(0);
     expect(lead.currentStep).toBe(10);
@@ -117,6 +120,31 @@ describe("Phase 1 conversation and webhook", () => {
     expect(finished?.plansNote).toBe("Még nincs tervem, csak elképzelésem");
     expect(finished?.frontMaterial).toBe("Natúr tölgy / furnér");
     expect(lead.currentStep).toBe(10);
+    const finishedState = await conversationState(started.lead.id);
+    expect(finishedState?.sheet.status).toBe("Előminősítve");
+    expect(finishedState?.journey?.phase).toBe(2);
+  });
+
+  it("marks a phone-only lead Előminősítve after the ninth valid answer", async () => {
+    const started = await startConversation({ source: "web_chat", environment: "local" });
+    const answers = [
+      "Szabó Péter",
+      "+36 20 555 4444",
+      "Gardrób / beépített szekrény",
+      "Győr",
+      "Közepes projekt (konyha vagy több bútor)",
+      "3-6 hónapon belül",
+      "Még nincs tervem, csak elképzelésem",
+      "Még nincs pontos keretem",
+      "Diófa",
+    ];
+    for (const answer of answers) {
+      await answerQuestion(started.lead.id, answer);
+    }
+    const finished = await conversationState(started.lead.id);
+    expect(finished?.sheet.status).toBe("Előminősítve");
+    expect(finished?.assessmentComplete).toBe(true);
+    expect(finished?.journey?.phase).toBe(2);
   });
 
   it("starts qualification from the callback form with the sheet already filled", async () => {
@@ -264,3 +292,68 @@ describe("Phase 1 conversation and webhook", () => {
     expect(workflow.connections).toBeTruthy();
   });
 });
+
+describe("Structured calculation, follow-up and report", () => {
+  it("prices a lead from the sample table and advances after approval and booking", async () => {
+    const lines = defaultQuoteLines({
+      furnitureType: "Konyhabútor",
+      projectSize: "Közepes projekt (konyha vagy több bútor)",
+      frontMaterial: "Natúr tölgy / furnér",
+    });
+    expect(lines).toHaveLength(5);
+    const totals = quoteTotals(lines);
+    expect(totals.netHuf).toBeGreaterThan(0);
+    expect(totals.vatHuf).toBe(Math.round(totals.netHuf * 0.27));
+    expect(totals.grossHuf).toBe(totals.netHuf + totals.vatHuf);
+
+    const started = await startConversation({ source: "test", environment: "local" });
+    for (const answer of [
+      "Kovács Anna",
+      "anna@example.com",
+      "Konyhabútor",
+      "Budapest",
+      "Közepes projekt (konyha vagy több bútor)",
+      "3-6 hónapon belül",
+      "Még nincs tervem, csak elképzelésem",
+      "4-8 millió Ft",
+      "Natúr tölgy / furnér",
+    ]) {
+      await answerQuestion(started.lead.id, answer);
+    }
+
+    const opened = await journeyPayload(started.lead.id);
+    expect(opened?.journey.phase).toBe(2);
+    expect(opened?.journey.lines.length).toBe(5);
+    expect(opened?.pricingNotice).toContain("Minta árazási adatbázis");
+
+    await saveQuote(started.lead.id, {
+      lines: opened!.journey.lines.map((line) => ({ ...line, quantity: 2 })),
+      checklist: { dimensions: true, materials: true, deadline: true },
+    });
+    await expect(
+      approveQuote(started.lead.id, { dimensions: true, materials: false, deadline: true }),
+    ).rejects.toThrow(/ellenőrzési/);
+
+    const approved = await approveQuote(started.lead.id, {
+      dimensions: true,
+      materials: true,
+      deadline: true,
+    });
+    expect(approved.phase).toBe(3);
+    expect(approved.quoteApproved).toBe(true);
+
+    const day = opened!.calendar.days[0].value;
+    const booked = await bookConsultation(started.lead.id, day, "10:00");
+    expect(booked.phase).toBe(4);
+    expect(booked.booking).toEqual({ date: day, time: "10:00" });
+
+    const report = await journeyPayload(started.lead.id);
+    expect(report?.report.approvedQuotes).toBeGreaterThan(0);
+    expect(report?.report.booked).toBeGreaterThan(0);
+    expect(report?.report.leads.some((lead) => lead.sample && lead.name)).toBe(true);
+    expect(report?.sheet.name).toBe("Kovács Anna");
+    const stored = await getLead(started.lead.id);
+    expect(stored?.status).toBe("booked");
+  });
+});
+

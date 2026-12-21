@@ -28,6 +28,8 @@ import { phraseAssistantMessage } from "./llm";
 import { dispatchQualifiedNotification } from "./notify";
 import { parseBudgetHuf } from "./qualification";
 import { sheetFromLead } from "./sheet";
+import { assessmentComplete } from "./assessment";
+import { journeyPayload, markAssessmentComplete, readJourney } from "./journey";
 import {
   validateBudget,
   validateContact,
@@ -167,7 +169,10 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
 
   await updateLeadFields(leadId, { currentStep: 10 });
   let scored = await rescoreLead(leadId);
-  const completion = scored.qualified ? COMPLETION_QUALIFIED : COMPLETION_REVIEW;
+  if (assessmentComplete(scored)) {
+    scored = await markAssessmentComplete(leadId);
+  }
+  const completion = assessmentComplete(scored) ? COMPLETION_QUALIFIED : COMPLETION_REVIEW;
   const closing = await phraseAssistantMessage({
     fallback: completion,
   });
@@ -177,15 +182,14 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
     score: scored.qualificationScore,
   });
 
-  if (scored.qualified && scored.status !== "notified") {
+  if (assessmentComplete(scored)) {
     const settings = await getSettings();
     await dispatchQualifiedNotification(scored, settings);
-    scored = await updateLeadFields(leadId, { status: "notified" });
     await logActivity(leadId, "owner_notified", "A tulajdonosi értesítés naplózva.", {
-      status: "notified",
+      status: scored.status,
     });
   }
-  return scored;
+  return (await getLead(leadId)) ?? scored;
 }
 
 async function applyAnswer(
@@ -262,12 +266,20 @@ async function applyAnswer(
 export async function conversationState(leadId: string) {
   const lead = await getLead(leadId);
   if (!lead) return null;
-  const [messages, uploads] = await Promise.all([listMessages(leadId), listUploads(leadId)]);
+  const [messages, uploads, journey] = await Promise.all([
+    listMessages(leadId),
+    listUploads(leadId),
+    readJourney(leadId),
+  ]);
+  const flow = assessmentComplete(lead) ? await journeyPayload(leadId) : null;
   return {
     lead,
     sheet: sheetFromLead(lead, uploads.length, uploads),
     messages,
     uploads,
     currentQuestion: lead.currentStep >= 1 && lead.currentStep <= 9 ? lead.currentStep : null,
+    assessmentComplete: assessmentComplete(lead),
+    journey: flow?.journey ?? journey,
+    flow,
   };
 }

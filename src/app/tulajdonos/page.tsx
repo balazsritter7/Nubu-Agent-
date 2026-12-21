@@ -19,6 +19,9 @@ const FILTERS = [
   ["waiting", "Új"],
   ["qualifying", "Előminősítés alatt"],
   ["qualified", "Minősített"],
+  ["prequalified", "Előminősítve"],
+  ["quote_approved", "Ajánlat jóváhagyva"],
+  ["booked", "Konzultáció lefoglalva"],
   ["notified", "Márkó értesítve"],
   ["archived", "Archivált"],
 ] as const;
@@ -27,6 +30,9 @@ const STATUS_LABEL: Record<string, string> = {
   waiting: "Új",
   qualifying: "Előminősítés alatt",
   qualified: "Minősített",
+  prequalified: "Előminősítve",
+  quote_approved: "Ajánlat jóváhagyva",
+  booked: "Konzultáció lefoglalva",
   notified: "Márkó értesítve",
   archived: "Archivált",
 };

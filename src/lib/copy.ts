@@ -1,8 +1,8 @@
 export const COMPLETION_QUALIFIED =
-  "Köszönjük. A Projekt adatlapja elkészült, és készen áll arra, hogy Vadász Márkó személyesen átnézze. Árajánlat vagy konzultáció csak ezután következhet. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
+  "Köszönjük. A Projekt adatlapja elkészült, a státusz Előminősítve. A következő lépésben a strukturált ártábla alapján összeállítjuk a kalkulációt. Az ajánlat csak Vadász Márkó jóváhagyása után léphet tovább.";
 
 export const COMPLETION_REVIEW =
-  "Köszönjük. A megadott adatokat rögzítettük a Projekt adatlapon. Vadász Márkó személyesen átnézi a Projekt adatlapot, mielőtt bármilyen árajánlat vagy konzultáció következne. Néhány adat még hiányzik vagy pontosítást kér, ezt az átnézés során egyeztetjük. Ebben a fázisban árat nem közlünk, és ajánlatot nem készítünk.";
+  "Köszönjük. A megadott adatokat rögzítettük a Projekt adatlapon. Néhány adat még hiányzik, ezért a kalkuláció még nem nyílik meg.";
 
 export const GREETING =
   "Üdvözöljük a NUBUT Furniture-nél. Örömmel segítünk egyedi bútora megtervezésében. Elsőként megkérdezhetem, milyen néven szólíthatjuk?";

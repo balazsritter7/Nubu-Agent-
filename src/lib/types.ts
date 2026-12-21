@@ -2,6 +2,9 @@ export const LEAD_STATUSES = [
   "waiting",
   "qualifying",
   "qualified",
+  "prequalified",
+  "quote_approved",
+  "booked",
   "notified",
   "archived",
 ] as const;
@@ -12,6 +15,9 @@ export const STATUS_LABEL: Record<LeadStatus, string> = {
   waiting: "Várakozás érdeklődőre",
   qualifying: "Előminősítés alatt",
   qualified: "Minősített érdeklődő",
+  prequalified: "Előminősítve",
+  quote_approved: "Ajánlat jóváhagyva",
+  booked: "Konzultáció lefoglalva",
   notified: "Márkó értesítve",
   archived: "Archivált",
 };
@@ -20,6 +26,9 @@ export const OWNER_PIPELINE_LABEL: Record<LeadStatus, string> = {
   waiting: "Új",
   qualifying: "Előminősítés alatt",
   qualified: "Minősített",
+  prequalified: "Előminősítve",
+  quote_approved: "Ajánlat jóváhagyva",
+  booked: "Konzultáció lefoglalva",
   notified: "Márkó értesítve",
   archived: "Archivált",
 };

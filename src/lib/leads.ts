@@ -440,20 +440,25 @@ export async function rescoreLead(leadId: string): Promise<LeadRecord> {
   const settings = await getSettings();
   const uploadCount = await countUploads(leadId);
   const result = qualifyLead(lead, settings, uploadCount);
+  const progressed =
+    lead.status === "prequalified" ||
+    lead.status === "quote_approved" ||
+    lead.status === "booked" ||
+    lead.status === "notified";
   const nextStatus: LeadStatus =
     lead.status === "archived"
       ? "archived"
-      : lead.currentStep >= 9
-        ? result.qualified
-          ? lead.status === "notified"
-            ? "notified"
-            : "qualified"
-          : "qualifying"
-        : lead.status === "waiting"
-          ? "waiting"
-          : lead.currentStep > 0
-            ? "qualifying"
-            : lead.status;
+      : progressed
+        ? lead.status
+        : lead.currentStep >= 9
+          ? result.qualified
+            ? "qualified"
+            : "qualifying"
+          : lead.status === "waiting"
+            ? "waiting"
+            : lead.currentStep > 0
+              ? "qualifying"
+              : lead.status;
   return updateLeadFields(leadId, {
     qualificationScore: result.score,
     qualificationReasons: result.reasons,
