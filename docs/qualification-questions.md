@@ -10,6 +10,8 @@ A 9 kérdés a Projekt adatlap soraihoz igazodik.
 
 Ha a lead a weboldali űrlapról jön, a beszélgetés fölött ez áll: Új érdeklődő érkezett a nubut.hu visszahívás-kérő űrlapjáról.
 
+A visszahívás-kérő űrlap elküldése után a név, az e-mail és a telefon azonnal megjelenik a Projekt adatlapon, és az előminősítés a következő nyitott kérdéssel folytatódik. Minden kérdésnél kattintható válaszlehetőségek jelennek meg, a szabad szöveges válasz mellett.
+
 ## A 9 kérdés
 
 1. Hogyan szólíthatjuk meg? Kérem, írja meg a teljes nevét.  
@@ -30,6 +32,18 @@ Ha a lead a weboldali űrlapról jön, a beszélgetés fölött ez áll: Új ér
    Mező: Költségkeret
 9. Milyen frontanyagot, felületet vagy stílust képzel el? Ha van további megjegyzése a projekthez, azt is ide írhatja.  
    Mező: Frontanyag
+
+Felkínált válaszok, kérdésenként:
+
+1. A teljes nevemet beírom; Magánszemélyként kérem a visszahívást; Cég képviseletében kérem a visszahívást
+2. Az e-mail-címet és a telefonszámot beírom; Elsősorban e-mailben kérem a választ; Elsősorban telefonon kérem a választ
+3. Konyhabútor; Gardrób / beépített szekrény; Nappali / egyedi bútor; Teljes lakásberendezés
+4. Budapest; Pest vármegye; Vidék / Balaton; Külföld
+5. Egy helyiség, kisebb bútor; Egy teljes helyiség berendezése; Több helyiség; Teljes lakás vagy ház
+6. 3 hónapon belül; 3-6 hónap; 6-12 hónap; Még nincs pontos időpont
+7. Most töltök fel tervet vagy fotót; Még nincs tervem; A tervet később küldöm
+8. 2 millió Ft alatt; 2-4 millió Ft; 4-8 millió Ft; 8 millió Ft felett; Még bizonytalan vagyok
+9. Natúr tölgy / furnér; Festett MDF; Diófa; Még bizonytalan vagyok
 
 ## Záró üzenet
 

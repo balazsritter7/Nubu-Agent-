@@ -13,7 +13,7 @@ npm run dev
 
 Az alkalmazás a `http://127.0.0.1:43123` címen fut.
 
-- Ügyféloldal: `/`
+- Ügyféloldal: `/`. A visszahívás-kérő űrlap elküldése után az előminősítés indul, a Projekt adatlap a megadott névvel és elérhetőséggel töltődik.
 - Tulajdonosi nézet: `/tulajdonos`
 
 Külső modellkulcs nélkül a beszélgetés determinisztikus magyar motorral működik. Ha van `OPENAI_API_KEY`, a válaszok élő modellre váltanak. Hiányzó kulcs nem akadályozza az indulást.

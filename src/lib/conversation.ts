@@ -2,6 +2,7 @@ import {
   COMPLETION_QUALIFIED,
   COMPLETION_REVIEW,
   GREETING,
+  GREETING_AFTER_FORM,
   INBOUND_CHAT_NOTE,
   QUESTIONS,
   REASK,
@@ -33,10 +34,18 @@ import { sheetFromLead, sheetSummary } from "./sheet";
 import type { LeadRecord } from "./types";
 import { getSettings } from "./leads";
 
+export type IntakePrefill = {
+  name?: string;
+  email?: string;
+  phone?: string;
+  message?: string;
+};
+
 export async function startConversation(input: {
   source: string;
   environment: string;
   inboundNote?: string;
+  prefill?: IntakePrefill;
 }): Promise<{ lead: LeadRecord; accessToken: string }> {
   const id = newId("lead");
   const accessToken = newAccessToken();
@@ -50,16 +59,57 @@ export async function startConversation(input: {
     inboundNote,
   });
   await addMessage(id, "system", inboundNote);
+
+  const name = input.prefill?.name?.trim() ?? "";
+  const email = input.prefill?.email?.trim().toLowerCase() ?? "";
+  const phone = input.prefill?.phone?.trim() ?? "";
+  const note = input.prefill?.message?.trim() ?? "";
+  if (name || email || phone || note) {
+    lead = await updateLeadFields(id, {
+      contactName: name || null,
+      contactEmail: email || null,
+      contactPhone: phone || null,
+      notes: note || null,
+      status: "qualifying",
+    });
+    await addMessage(
+      id,
+      "user",
+      [name, email, phone, note].filter(Boolean).join(", "),
+    );
+  }
+
+  const nextStep = firstOpenStep(lead);
+  const opening = name || email || phone ? GREETING_AFTER_FORM : GREETING;
   const greeting = await phraseAssistantMessage({
-    fallback: `${GREETING} ${QUESTIONS[0].prompt}`,
+    fallback:
+      nextStep <= 9
+        ? `${opening} ${QUESTIONS[nextStep - 1].prompt}`
+        : opening,
     sheetSummary: sheetSummary(sheetFromLead(lead, 0)),
   });
   await addMessage(id, "assistant", greeting);
-  lead = await updateLeadFields(id, { currentStep: 1, status: "waiting" });
+  lead = await updateLeadFields(id, {
+    currentStep: nextStep,
+    status: name || email || phone ? "qualifying" : "waiting",
+  });
   await logActivity(id, "lead_started", "Új előminősítő beszélgetés indult.", {
     source: input.source,
   });
   return { lead, accessToken };
+}
+
+function firstOpenStep(lead: LeadRecord): number {
+  if (!lead.contactName) return 1;
+  if (!lead.contactEmail || !lead.contactPhone) return 2;
+  if (!lead.furnitureType) return 3;
+  if (!lead.location) return 4;
+  if (!lead.projectSize) return 5;
+  if (!lead.schedule) return 6;
+  if (!lead.plansNote) return 7;
+  if (!lead.budgetRange) return 8;
+  if (!lead.frontMaterial) return 9;
+  return 10;
 }
 
 export async function assertLeadAccess(leadId: string, token: string | null): Promise<boolean> {
@@ -145,13 +195,20 @@ async function applyAnswer(
   message: string,
 ): Promise<{ ok: boolean }> {
   if (step === 1) {
+    if (
+      message === "A teljes nevemet beírom" ||
+      message === "Magánszemélyként kérem a visszahívást" ||
+      message === "Cég képviseletében kérem a visszahívást"
+    ) {
+      return { ok: false };
+    }
     if (message.length < 2) return { ok: false };
     await updateLeadFields(lead.id, { contactName: message });
     return { ok: true };
   }
   if (step === 2) {
-    const email = extractEmail(message);
-    const phone = extractPhone(message);
+    const email = extractEmail(message) || lead.contactEmail;
+    const phone = extractPhone(message) || lead.contactPhone;
     if (!email || !phone) return { ok: false };
     await updateLeadFields(lead.id, { contactEmail: email, contactPhone: phone });
     return { ok: true };
@@ -178,6 +235,7 @@ async function applyAnswer(
   }
   if (step === 7) {
     const uploads = await countUploads(lead.id);
+    if (uploads === 0 && message.includes("Most töltök fel")) return { ok: false };
     if (uploads === 0 && !looksLikeSkipPlans(message) && message.length < 2) {
       return { ok: false };
     }

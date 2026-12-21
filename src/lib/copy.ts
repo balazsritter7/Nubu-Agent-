@@ -7,10 +7,77 @@ export const COMPLETION_REVIEW =
 export const GREETING =
   "Üdvözlöm. A NUBUT Furniture előminősítő asszisztense vagyok. Kilenc rövid kérdéssel összeállítom a Projekt adatlapot. Árat ebben a lépésben nem közlünk.";
 
+export const GREETING_AFTER_FORM =
+  "Üdvözlöm. A megadott adatokat rögzítettük a Projekt adatlapon. A következő kérdésekkel folytatjuk az előminősítést. Árat ebben a lépésben nem közlünk.";
+
 export const INBOUND_FORM_NOTE =
   "Új érdeklődő érkezett a nubut.hu visszahívás-kérő űrlapjáról.";
 
 export const INBOUND_CHAT_NOTE = "Új érdeklődői beszélgetés indult.";
+
+export type SuggestedOption = {
+  label: string;
+  value: string;
+  action?: "upload";
+};
+
+export const SUGGESTED_OPTIONS: Record<number, SuggestedOption[]> = {
+  1: [
+    { label: "A teljes nevemet beírom", value: "A teljes nevemet beírom" },
+    { label: "Magánszemélyként kérem a visszahívást", value: "Magánszemélyként kérem a visszahívást" },
+    { label: "Cég képviseletében kérem a visszahívást", value: "Cég képviseletében kérem a visszahívást" },
+  ],
+  2: [
+    {
+      label: "Az e-mail-címet és a telefonszámot beírom",
+      value: "Az e-mail-címet és a telefonszámot beírom",
+    },
+    { label: "Elsősorban e-mailben kérem a választ", value: "Elsősorban e-mailben kérem a választ" },
+    { label: "Elsősorban telefonon kérem a választ", value: "Elsősorban telefonon kérem a választ" },
+  ],
+  3: [
+    { label: "Konyhabútor", value: "Konyhabútor" },
+    { label: "Gardrób / beépített szekrény", value: "Gardrób / beépített szekrény" },
+    { label: "Nappali / egyedi bútor", value: "Nappali / egyedi bútor" },
+    { label: "Teljes lakásberendezés", value: "Teljes lakásberendezés" },
+  ],
+  4: [
+    { label: "Budapest", value: "Budapest" },
+    { label: "Pest vármegye", value: "Pest vármegye" },
+    { label: "Vidék / Balaton", value: "Vidék / Balaton" },
+    { label: "Külföld", value: "Külföld" },
+  ],
+  5: [
+    { label: "Egy helyiség, kisebb bútor", value: "Egy helyiség, kisebb bútor" },
+    { label: "Egy teljes helyiség berendezése", value: "Egy teljes helyiség berendezése" },
+    { label: "Több helyiség", value: "Több helyiség" },
+    { label: "Teljes lakás vagy ház", value: "Teljes lakás vagy ház" },
+  ],
+  6: [
+    { label: "3 hónapon belül", value: "3 hónapon belül" },
+    { label: "3-6 hónap", value: "3-6 hónap" },
+    { label: "6-12 hónap", value: "6-12 hónap" },
+    { label: "Még nincs pontos időpont", value: "Még nincs pontos időpont" },
+  ],
+  7: [
+    { label: "Most töltök fel tervet vagy fotót", value: "Most töltök fel tervet vagy fotót", action: "upload" },
+    { label: "Még nincs tervem", value: "Még nincs tervem" },
+    { label: "A tervet később küldöm", value: "A tervet később küldöm" },
+  ],
+  8: [
+    { label: "2 millió Ft alatt", value: "2 millió Ft alatt" },
+    { label: "2-4 millió Ft", value: "2-4 millió Ft" },
+    { label: "4-8 millió Ft", value: "4-8 millió Ft" },
+    { label: "8 millió Ft felett", value: "8 millió Ft felett" },
+    { label: "Még bizonytalan vagyok", value: "Még bizonytalan vagyok" },
+  ],
+  9: [
+    { label: "Natúr tölgy / furnér", value: "Natúr tölgy / furnér" },
+    { label: "Festett MDF", value: "Festett MDF" },
+    { label: "Diófa", value: "Diófa" },
+    { label: "Még bizonytalan vagyok", value: "Még bizonytalan vagyok" },
+  ],
+};
 
 export const QUESTIONS = [
   {

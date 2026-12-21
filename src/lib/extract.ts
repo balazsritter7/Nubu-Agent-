@@ -28,11 +28,17 @@ export function looksLikeSkipPlans(text: string): boolean {
 
 export function normalizeFurnitureType(text: string): string {
   const value = text.toLowerCase();
-  if (value.includes("konyha")) return "Konyha";
-  if (value.includes("gardrób") || value.includes("gardrob")) return "Gardrób";
-  if (value.includes("nappali")) return "Nappali bútor";
-  if (value.includes("enteriőr") || value.includes("enterior") || value.includes("teljes")) {
-    return "Teljes enteriőr";
+  if (value.includes("konyha")) return "Konyhabútor";
+  if (value.includes("gardrób") || value.includes("gardrob")) return "Gardrób / beépített szekrény";
+  if (value.includes("nappali")) return "Nappali / egyedi bútor";
+  if (
+    value.includes("lakásberendez") ||
+    value.includes("lakasberendez") ||
+    value.includes("enteriőr") ||
+    value.includes("enterior") ||
+    value.includes("teljes")
+  ) {
+    return "Teljes lakásberendezés";
   }
   return cleanAnswer(text);
 }

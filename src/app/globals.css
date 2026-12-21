@@ -205,6 +205,33 @@ h1 {
   display: block;
 }
 
+.callback-form {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px 24px;
+}
+
+.callback-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.callback-form input,
+.callback-form textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 11px 12px;
+  color: var(--ink);
+}
+
+.callback-form textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
 .composer {
   border-top: 1px solid var(--line);
   padding: 16px 24px 20px;
