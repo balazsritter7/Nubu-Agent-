@@ -30,7 +30,7 @@ import {
 import { phraseAssistantMessage } from "./llm";
 import { dispatchQualifiedNotification } from "./notify";
 import { parseBudgetHuf } from "./qualification";
-import { sheetFromLead, sheetSummary } from "./sheet";
+import { sheetFromLead } from "./sheet";
 import type { LeadRecord } from "./types";
 import { getSettings } from "./leads";
 
@@ -86,7 +86,6 @@ export async function startConversation(input: {
       nextStep <= 9
         ? `${opening} ${QUESTIONS[nextStep - 1].prompt}`
         : opening,
-    sheetSummary: sheetSummary(sheetFromLead(lead, 0)),
   });
   await addMessage(id, "assistant", greeting);
   lead = await updateLeadFields(id, {
@@ -142,8 +141,6 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
   if (!applied.ok) {
     const retry = await phraseAssistantMessage({
       fallback: REASK[step] ?? "Kérem, pontosítsa a választ.",
-      sheetSummary: sheetSummary(sheetFromLead(lead, await countUploads(leadId))),
-      userMessage: message,
     });
     await addMessage(leadId, "assistant", retry);
     return (await getLead(leadId))!;
@@ -151,12 +148,8 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
 
   if (step < 9) {
     const next = QUESTIONS[step];
-    const updated = (await getLead(leadId))!;
-    const uploads = await listUploads(leadId);
     const prompt = await phraseAssistantMessage({
       fallback: next.prompt,
-      sheetSummary: sheetSummary(sheetFromLead(updated, uploads.length, uploads)),
-      userMessage: message,
     });
     await addMessage(leadId, "assistant", prompt);
     return updateLeadFields(leadId, { currentStep: step + 1, status: "qualifying" });
@@ -167,10 +160,6 @@ export async function answerQuestion(leadId: string, rawMessage: string): Promis
   const completion = scored.qualified ? COMPLETION_QUALIFIED : COMPLETION_REVIEW;
   const closing = await phraseAssistantMessage({
     fallback: completion,
-    sheetSummary: sheetSummary(
-      sheetFromLead(scored, await countUploads(leadId), await listUploads(leadId)),
-    ),
-    userMessage: message,
   });
   await addMessage(leadId, "assistant", closing);
   await logActivity(leadId, "qualification", "Az előminősítés lezárult.", {

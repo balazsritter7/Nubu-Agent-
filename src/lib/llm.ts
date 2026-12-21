@@ -6,8 +6,6 @@ export function llmConfigured(): boolean {
 
 export async function phraseAssistantMessage(input: {
   fallback: string;
-  sheetSummary: string;
-  userMessage?: string;
 }): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return input.fallback;
@@ -36,13 +34,7 @@ export async function phraseAssistantMessage(input: {
           },
           {
             role: "user",
-            content: [
-              `Projekt adatlap jelenlegi állapota: ${input.sheetSummary}`,
-              input.userMessage ? `Érdeklődő utolsó válasza: ${input.userMessage}` : "",
-              `Kötelező tartalék szöveg: ${input.fallback}`,
-            ]
-              .filter(Boolean)
-              .join("\n"),
+            content: `Kötelező tartalék szöveg: ${input.fallback}`,
           },
         ],
       }),
